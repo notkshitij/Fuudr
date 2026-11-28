@@ -3,12 +3,19 @@ import { createClient } from 'npm:@supabase/supabase-js@2.108.2';
 interface RazorpayPayment {
   id: string;
   order_id: string | null;
+  email?: string | null;
+  contact?: string | null;
   amount: number;
   currency: string;
   status: string;
   method: string | null;
   amount_refunded: number;
   created_at: number;
+  error_code?: string | null;
+  error_description?: string | null;
+  error_source?: string | null;
+  error_step?: string | null;
+  error_reason?: string | null;
 }
 
 const pageSize = 25;
@@ -53,6 +60,30 @@ Deno.serve(async request => {
     const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET');
     if (!keyId || !keySecret) return json({ error: 'Razorpay credentials are not configured.' }, 503);
 
+    if (body.paymentId !== undefined) {
+      if (typeof body.paymentId !== 'string' || !/^pay_[A-Za-z0-9]+$/.test(body.paymentId)) {
+        return json({ error: 'Invalid payment ID.' }, 400);
+      }
+      const response = await fetch(`https://api.razorpay.com/v1/payments/${body.paymentId}`, {
+        headers: { Authorization: `Basic ${btoa(`${keyId}:${keySecret}`)}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      const payment: RazorpayPayment = await response.json();
+      if (!response.ok || payment.id !== body.paymentId) {
+        return json({ error: 'Could not retrieve payment details from Razorpay. Try again.' }, 502);
+      }
+      return json({
+        status: payment.status,
+        failure: {
+          code: payment.error_code ?? null,
+          description: payment.error_description ?? null,
+          source: payment.error_source ?? null,
+          step: payment.error_step ?? null,
+          reason: payment.error_reason ?? null,
+        },
+      });
+    }
+
     const url = new URL('https://api.razorpay.com/v1/payments');
     url.search = new URLSearchParams({
       count: String(pageSize + 1), skip: String(page * pageSize), to: String(asOf),
@@ -70,12 +101,21 @@ Deno.serve(async request => {
     const payments = result.items.slice(0, pageSize).map(payment => ({
       id: payment.id,
       orderId: payment.order_id,
+      email: payment.email ?? null,
+      contact: payment.contact ?? null,
       amount: payment.amount,
       currency: payment.currency,
       status: payment.status,
       method: payment.method,
       refunded: payment.amount_refunded,
       createdAt: payment.created_at,
+      failure: {
+        code: payment.error_code ?? null,
+        description: payment.error_description ?? null,
+        source: payment.error_source ?? null,
+        step: payment.error_step ?? null,
+        reason: payment.error_reason ?? null,
+      },
     }));
     return json({
       payments,
