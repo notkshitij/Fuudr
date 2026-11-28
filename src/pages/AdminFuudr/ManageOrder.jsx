@@ -101,6 +101,8 @@ export default function ManageOrder() {
   const [editingCommission, setEditingCommission] = useState(false);
   const [savingOrderFields, setSavingOrderFields] = useState(false);
   const [orderFieldsError, setOrderFieldsError] = useState('');
+  const [savingCancellationMessage, setSavingCancellationMessage] = useState(false);
+  const [cancellationFeedback, setCancellationFeedback] = useState(null);
 
   const handleDeleteOrder = async () => {
     setIsDeleting(true);
@@ -128,6 +130,19 @@ export default function ManageOrder() {
   };
 
   useEffect(() => { fetchOrderDetails(); }, [id]);
+
+  useEffect(() => {
+    const channel = supabase.channel(`admin-order-status-${id}`)
+      .on('postgres_changes', {
+        event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}`,
+      }, ({ new: updatedOrder }) => {
+        setOrder(previous => previous?.id === id
+          ? { ...previous, status: updatedOrder.status, cancellation_message: updatedOrder.cancellation_message }
+          : previous);
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [id]);
 
   useEffect(() => {
     let active = true;
@@ -353,6 +368,31 @@ export default function ManageOrder() {
     setUpdating(false);
   };
 
+  const handleSaveCancellationMessage = async (event) => {
+    event.preventDefault();
+    const message = new FormData(event.currentTarget).get('cancellationMessage').trim();
+    if (!message) return;
+
+    setSavingCancellationMessage(true);
+    setCancellationFeedback(null);
+    try {
+      const { data, error } = await supabase.from('orders')
+        .update({ cancellation_message: message })
+        .eq('id', id)
+        .eq('status', 'cancelled')
+        .select('cancellation_message')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('The cancelled order could not be updated. Refresh and try again.');
+      setOrder(previous => previous?.id === id ? { ...previous, ...data } : previous);
+      setCancellationFeedback({ message: 'Message saved.' });
+    } catch (error) {
+      setCancellationFeedback({ message: error.message, error: true });
+    } finally {
+      setSavingCancellationMessage(false);
+    }
+  };
+
   const handleSaveDeliveryPartnerMobile = async () => {
     const trimmed = partnerMobileInput.trim();
     if (!/^\d{10}$/.test(trimmed)) {
@@ -494,6 +534,7 @@ export default function ManageOrder() {
   const displayId = parts[parts.length - 1].toUpperCase();
   const items = getOrderItems(order);
   const currentStep = STEP_INDEX[order.status] ?? 0;
+  const isCancelled = order.status === 'cancelled';
 
   return (
     <div className="max-w-5xl mx-auto font-outfit pb-12 space-y-6">
@@ -690,9 +731,9 @@ export default function ManageOrder() {
         <div className="mt-8 pt-6 border-t border-slate-100">
           <div className="relative">
             {/* Background Track Line */}
-            <div className="absolute top-4 sm:top-5 left-[10%] right-[10%] -translate-y-1/2 h-0.5 bg-slate-200" />
+            <div className={`absolute top-4 sm:top-5 -translate-y-1/2 h-0.5 bg-slate-200 ${isCancelled ? 'inset-x-[8.333333%]' : 'inset-x-[10%]'}`} />
             {/* Active Progress Line */}
-            {order.status !== 'cancelled' && currentStep > 0 && (
+            {!isCancelled && currentStep > 0 && (
               <div
                 className="absolute top-4 sm:top-5 left-[10%] -translate-y-1/2 h-0.5 bg-orange-500 transition-all duration-500"
                 style={{ width: `${(currentStep / 4) * 80}%` }}
@@ -700,10 +741,10 @@ export default function ManageOrder() {
             )}
 
             {/* Step Nodes */}
-            <div className="relative z-10 grid grid-cols-5 text-center">
+            <div className={`relative z-10 grid text-center ${isCancelled ? 'grid-cols-6' : 'grid-cols-5'}`}>
               {STEPS.map((step, idx) => {
                 const isDone = currentStep > idx;
-                const isCurrent = currentStep === idx && order.status !== 'cancelled';
+                const isCurrent = currentStep === idx && !isCancelled;
                 const isCompletedOrActive = isDone || isCurrent;
 
                 return (
@@ -743,8 +784,45 @@ export default function ManageOrder() {
                   </div>
                 );
               })}
+              {isCancelled && (
+                <div className="flex flex-col items-center" aria-current="step">
+                  <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center bg-rose-600 text-white ring-4 sm:ring-8 ring-rose-100 shadow-sm font-bold text-xs sm:text-sm">
+                    <X size={18} className="stroke-[3]" aria-hidden="true" />
+                  </div>
+                  <p className="mt-2.5 text-xs sm:text-sm font-bold text-rose-600">Cancelled</p>
+                </div>
+              )}
             </div>
           </div>
+          {isCancelled && (
+            <form key={id} onSubmit={handleSaveCancellationMessage} className="mt-4 w-full max-w-xs">
+              <label htmlFor="cancellation-message" className="block text-xs font-bold text-rose-800">
+                Cancellation reason or refund message
+              </label>
+              <div className="mt-1.5 flex items-start gap-2">
+                <textarea
+                  id="cancellation-message"
+                  name="cancellationMessage"
+                  defaultValue={order.cancellation_message ?? ''}
+                  placeholder="Refund in 2 days"
+                  maxLength={500}
+                  required
+                  disabled={savingCancellationMessage}
+                  onChange={() => setCancellationFeedback(null)}
+                  className="h-14 min-w-0 flex-1 resize-none rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs text-slate-800"
+                />
+                <button type="submit" disabled={savingCancellationMessage || updating}
+                  className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-50">
+                  {savingCancellationMessage ? 'Saving…' : 'Save'}
+                </button>
+              </div>
+              {cancellationFeedback && (
+                <p role="status" className={`mt-1 text-xs ${cancellationFeedback.error ? 'text-rose-700' : 'text-green-700'}`}>
+                  {cancellationFeedback.message}
+                </p>
+              )}
+            </form>
+          )}
         </div>
 
         {/* Bottom Right: Rider Mobile Number (No box) */}
