@@ -159,7 +159,7 @@ const ReelPlayer = ({ item, onClose }) => {
   );
 };
 
-const MenuManager = ({ user }) => {
+const MenuManager = ({ user, adminRestaurantId }) => {
   const navigate = useNavigate();
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -451,7 +451,7 @@ const MenuManager = ({ user }) => {
       await cleanUpReelVideos(reelsToDelete, 'bunny', deleteBunnyVideo);
       const { error: deleteReelsError } = await supabase.from('reels').delete().eq('menu_item_id', itemId);
       if (deleteReelsError) throw deleteReelsError;
-      await cleanUpReelVideos(reelsToDelete, 'mux', deleteMuxVideo);
+      await cleanUpReelVideos(reelsToDelete, 'mux', assetId => deleteMuxVideo(assetId, adminRestaurantId));
       // Delete menu item
       const { error } = await supabase.from('menu_items').delete().eq('id', itemId);
       if (error) throw error;
@@ -498,6 +498,7 @@ const MenuManager = ({ user }) => {
           setUploadStage(stage);
         };
         newVideos.push(await uploadVideoToMux(videoFiles[index], {
+          restaurantId: adminRestaurantId,
           onUploadProgress: progress => updateProgress('uploading', progress),
           onProcessingProgress: () => updateProgress('processing', 0),
         }));
@@ -604,7 +605,7 @@ const MenuManager = ({ user }) => {
           await cleanUpReelVideos(removedReels, 'bunny', deleteBunnyVideo);
           const { error: deleteReelsError } = await supabase.from('reels').delete().in('id', deletedReelIds);
           if (deleteReelsError) throw deleteReelsError;
-          await cleanUpReelVideos(removedReels, 'mux', deleteMuxVideo);
+          await cleanUpReelVideos(removedReels, 'mux', assetId => deleteMuxVideo(assetId, adminRestaurantId));
         }
         // Dish metadata (name, price, description, category) lives on menu_items —
         // already updated above. Reels carry no dish data, so nothing to update here.
@@ -662,7 +663,7 @@ const MenuManager = ({ user }) => {
     } catch (err) {
       console.error("Error saving dish:", err);
       if (!videosPersisted) {
-        await Promise.allSettled(newVideos.map(video => discardMuxUpload(video.uploadId)));
+        await Promise.allSettled(newVideos.map(video => discardMuxUpload(video.uploadId, adminRestaurantId)));
       }
       setErrorMsg(err.message || "Failed to save dish.");
     } finally {

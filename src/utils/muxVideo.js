@@ -2,10 +2,11 @@ import { supabase } from '../supabaseClient';
 
 const uploadedFiles = new WeakMap();
 
-async function muxVideoRequest(method, params = {}) {
+async function muxVideoRequest(method, params = {}, restaurantId) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) throw new Error('Please sign in again before managing videos.');
 
+  if (restaurantId !== undefined) params.restaurantId = restaurantId;
   const response = await fetch(`/api/mux-video?${new URLSearchParams(params)}`, {
     method,
     headers: { Authorization: `Bearer ${session.access_token}` },
@@ -41,19 +42,20 @@ function sendVideo(file, uploadUrl, onProgress) {
   });
 }
 
-export async function uploadVideoToMux(file, { onUploadProgress, onProcessingProgress } = {}) {
+export async function uploadVideoToMux(file, { restaurantId, onUploadProgress, onProcessingProgress } = {}) {
   if (!file?.type?.startsWith('video/')) throw new Error('Please select a valid video file.');
-  let uploadId = uploadedFiles.get(file);
+  const previousUpload = uploadedFiles.get(file);
+  let uploadId = previousUpload?.restaurantId === restaurantId ? previousUpload?.uploadId : undefined;
   if (!uploadId) {
-    const upload = await muxVideoRequest('POST');
+    const upload = await muxVideoRequest('POST', {}, restaurantId);
     uploadId = upload.uploadId;
     try {
       await sendVideo(file, upload.uploadUrl, onUploadProgress);
     } catch (error) {
-      await discardMuxUpload(uploadId).catch(() => {});
+      await discardMuxUpload(uploadId, restaurantId).catch(() => {});
       throw error;
     }
-    uploadedFiles.set(file, uploadId);
+    uploadedFiles.set(file, { restaurantId, uploadId });
   }
 
   onProcessingProgress?.();
@@ -63,7 +65,7 @@ export async function uploadVideoToMux(file, { onUploadProgress, onProcessingPro
   while (Date.now() < deadline) {
     const checkMux = Date.now() >= nextMuxCheck;
     if (checkMux) nextMuxCheck = Date.now() + 12000;
-    const video = await muxVideoRequest('GET', { uploadId, checkMux: checkMux ? '1' : '0' }).catch(error => {
+    const video = await muxVideoRequest('GET', { uploadId, checkMux: checkMux ? '1' : '0' }, restaurantId).catch(error => {
       if (error.status === 404) uploadedFiles.delete(file);
       if ([401, 403, 404].includes(error.status)) throw error;
       return null;
@@ -74,7 +76,7 @@ export async function uploadVideoToMux(file, { onUploadProgress, onProcessingPro
     }
     if (video?.status === 'errored') {
       uploadedFiles.delete(file);
-      await discardMuxUpload(uploadId).catch(() => {});
+      await discardMuxUpload(uploadId, restaurantId).catch(() => {});
       throw new Error('Mux could not process this video. Try a different file.');
     }
     await new Promise(resolve => setTimeout(resolve, 3000));
@@ -82,5 +84,5 @@ export async function uploadVideoToMux(file, { onUploadProgress, onProcessingPro
   throw new Error('The video was uploaded. Click Save again to check whether Mux has finished processing it.');
 }
 
-export const discardMuxUpload = uploadId => muxVideoRequest('DELETE', { uploadId });
-export const deleteMuxVideo = assetId => muxVideoRequest('DELETE', { assetId });
+export const discardMuxUpload = (uploadId, restaurantId) => muxVideoRequest('DELETE', { uploadId }, restaurantId);
+export const deleteMuxVideo = (assetId, restaurantId) => muxVideoRequest('DELETE', { assetId }, restaurantId);

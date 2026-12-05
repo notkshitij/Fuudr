@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import process from 'node:process';
 import { createClient } from '@supabase/supabase-js';
+import { isSuperAdmin } from '../shared/superAdmin.js';
 
 const supabaseUrl = () => process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
 
@@ -12,7 +13,7 @@ export const getMuxAdmin = () => {
   });
 };
 
-export const getPartner = async (authorization) => {
+export const getVideoPartner = async (authorization, restaurantId) => {
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : '';
   if (!token) return { status: 401, error: 'Please sign in again before managing videos.' };
 
@@ -23,6 +24,18 @@ export const getPartner = async (authorization) => {
   });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
   if (authError || !user) return { status: 401, error: 'Please sign in again before managing videos.' };
+  if (restaurantId !== null) {
+    if (!isUploadId(restaurantId)) return { status: 400, error: 'A valid restaurant is required.' };
+    if (!user.email_confirmed_at || !(await isSuperAdmin(supabase, user))) {
+      return { status: 403, error: 'Super admin access is required to manage videos for this restaurant.' };
+    }
+    const { data: restaurant, error } = await getMuxAdmin().from('partners')
+      .select('id').eq('id', restaurantId).maybeSingle();
+    if (error) throw error;
+    if (!restaurant) return { status: 404, error: 'Restaurant was not found.' };
+    return { partnerId: restaurant.id };
+  }
+
   const { data: partner, error } = await supabase.rpc('get_my_partner').maybeSingle();
   if (error) throw error;
   if (!partner?.id) return { status: 403, error: 'A partner profile is required to manage videos.' };

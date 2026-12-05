@@ -3,5 +3,5 @@ import MenuManager from '../Partner/Dashboard/MenuManager';
 
 export default function RestaurantMenuItems() {
   const { id } = useParams();
-  return <MenuManager user={{ id }} />;
+  return <MenuManager user={{ id }} adminRestaurantId={id} />;
 }

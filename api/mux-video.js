@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import process from 'node:process';
-import { getMuxAdmin, getPartner, isMuxId, isUploadId, muxRequest, recordMuxResult } from '../server/mux.js';
+import { getMuxAdmin, getVideoPartner, isMuxId, isUploadId, muxRequest, recordMuxResult } from '../server/mux.js';
 
 const noContent = () => new Response(null, { status: 204 });
 
@@ -131,12 +131,14 @@ export default {
       });
     }
     try {
-      const { partnerId, status, error: authError } = await getPartner(request.headers.get('authorization'));
+      const params = new URL(request.url).searchParams;
+      const { partnerId, status, error: authError } = await getVideoPartner(
+        request.headers.get('authorization'), params.get('restaurantId'),
+      );
       if (authError) return Response.json({ error: authError }, { status });
       const admin = getMuxAdmin();
       if (method === 'POST') return await createUpload(request, admin, partnerId);
 
-      const params = new URL(request.url).searchParams;
       const uploadId = params.get('uploadId');
       const assetId = params.get('assetId');
       if (!isUploadId(uploadId) && !(method === 'DELETE' && !uploadId && isMuxId(assetId))) {
