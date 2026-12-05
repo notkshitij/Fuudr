@@ -141,6 +141,17 @@
 .dish-consent input { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; accent-color: var(--dish-orange); }
 .dish-consent a { text-decoration: underline; color: var(--dish-ink); }
 .dish-submit-button { width: 100%; min-height: 44px; padding-block: 9px; }
+.dish-submit-button[aria-busy="true"] { background: #9f3b25; cursor: wait; opacity: 1; transform: none; }
+.dish-upload-spinner { width: 18px; height: 18px; border: 2px solid #fff7; border-top-color: #fff; border-radius: 50%; animation: dish-upload-spin .75s linear infinite; }
+.dish-upload-progress { display: grid; gap: 8px; margin-top: 12px; padding: 12px 14px; border: 1px solid #e9ccad; border-radius: 8px; background: #fff0d8; font-size: 13px; }
+.dish-upload-progress p { margin: 0; color: var(--dish-muted); }
+.dish-upload-track { height: 5px; overflow: hidden; border-radius: 999px; background: #e9ccad; }
+.dish-upload-track span { display: block; width: 35%; height: 100%; border-radius: inherit; background: #9f3b25; animation: dish-upload-slide 1.35s ease-in-out infinite alternate; }
+@keyframes dish-upload-spin { to { transform: rotate(360deg); } }
+@keyframes dish-upload-slide { to { transform: translateX(186%); } }
+@media (prefers-reduced-motion: reduce) {
+  .dish-upload-spinner, .dish-upload-track span { animation: none; }
+}
 .dish-notice { font-size: 13px; padding: 14px; background: #fff0d8; border-radius: 8px; margin-top: 15px; }
 .dish-notice-error { color: #b42318; background: none; padding: 0; }
 .dish-success-dialog {

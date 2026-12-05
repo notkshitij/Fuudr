@@ -236,9 +236,20 @@ export default function DishVideoSubmission() {
             <div className="dish-form-section"><SearchableRestaurant restaurants={restaurants} status={restaurantStatus} value={restaurant?.restaurant_name} onChange={setRestaurant} /></div>
             <div className="dish-form-section"><div className="dish-field"><label htmlFor="mobile-number">Mobile number</label><div className="dish-input-prefix"><span>+91</span><input id="mobile-number" name="mobile" type="tel" autoComplete="tel-national" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" value={form.mobile} onChange={update} placeholder="10-digit mobile number" required /></div></div><div className="dish-field"><label htmlFor="upi-id">UPI ID</label><input id="upi-id" name="upi" autoCapitalize="none" spellCheck={false} value={form.upi} onChange={update} placeholder="yourname@bank" maxLength={120} pattern="[^\s@]+@[^\s@]+" required /></div></div>
             <label className="dish-consent"><input type="checkbox" name="confirmOriginal" required /><span>I confirm that I created these videos.</span></label>
-            <button className="dish-primary dish-submit-button" type="submit">{uploading ? 'Uploading…' : 'Submit'} <ArrowUpRight size={19} /></button>
+            <button className="dish-primary dish-submit-button" type="submit" aria-busy={uploading}>
+              {uploading ? <><span className="dish-upload-spinner" aria-hidden="true" /> Uploading videos…</> : <>Submit <ArrowUpRight size={19} aria-hidden="true" /></>}
+            </button>
             </fieldset>
-            {notice && <p className={notice.type === 'error' ? 'dish-notice dish-notice-error' : 'dish-notice'} role="status">{notice.message}</p>}
+            <div role="status" aria-atomic="true">
+              {uploading && notice?.type === 'progress' && (
+                <div className="dish-upload-progress">
+                  <strong>{notice.message}</strong>
+                  <div className="dish-upload-track" aria-hidden="true"><span /></div>
+                  <p>Keep this page open until you see the confirmation.</p>
+                </div>
+              )}
+              {notice?.type === 'error' && <p className="dish-notice dish-notice-error">{notice.message}</p>}
+            </div>
           </form>
         </div>
       </section>
