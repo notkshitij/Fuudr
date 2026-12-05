@@ -16,6 +16,7 @@ import AdminFuudrLayout from './pages/AdminFuudr/AdminFuudrLayout';
 import AdminFuudr from './pages/AdminFuudr/AdminFuudr';
 import AdminStatistics from './pages/AdminFuudr/AdminStatistics';
 import AdminSettings from './pages/AdminFuudr/AdminSettings';
+import AdminOffers from './pages/AdminFuudr/AdminOffers';
 import RazorpayTransactions from './pages/AdminFuudr/RazorpayTransactions';
 import OrdersList from './pages/AdminFuudr/OrdersList';
 import ManageOrder from './pages/AdminFuudr/ManageOrder';
@@ -75,6 +76,7 @@ export default function App() {
           }>
             <Route index element={<AdminFuudr />} />
             <Route path="statistics" element={<AdminStatistics />} />
+            <Route path="offers" element={<AdminOffers />} />
             <Route path="settings" element={<AdminSettings />} />
             <Route path="orders" element={<OrdersList />} />
             <Route path="razorpay-transactions" element={<RazorpayTransactions />} />
@@ -91,6 +93,7 @@ export default function App() {
             <Route path="orders" element={<RestaurantOrders />} />
             <Route path="menu" element={<RestaurantMenuItems />} />
             <Route path="team" element={<RestaurantTeam />} />
+            <Route path="offers" element={<AdminOffers />} />
             <Route path="settings" element={<RestaurantAdminSettings />} />
           </Route>
 

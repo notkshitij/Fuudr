@@ -124,14 +124,6 @@ const Settings = ({ user, onUserUpdated, showChangePassword = true }) => {
 
   const allDaysSelected = formData.operating_days.length === daysOfWeek.length;
 
-  const uploadFile = async (file) => {
-    try {
-      return await uploadToCloudinary(file, 'auto');
-    } catch (err) {
-      throw new Error(`Failed to upload file. Check your API keys.`);
-    }
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -139,8 +131,8 @@ const Settings = ({ user, onUserUpdated, showChangePassword = true }) => {
     setSuccessMsg('');
     try {
       const updateData = { ...formData };
-      if (files.logo) updateData.logo_url = await uploadFile(files.logo);
-      if (files.fssai) updateData.fssai_certificate_url = await uploadFile(files.fssai);
+      if (files.logo) updateData.logo_url = await uploadToCloudinary(files.logo);
+      if (files.fssai) updateData.fssai_certificate_url = await uploadToCloudinary(files.fssai);
 
       const { data, error } = await supabase
         .from('partners')

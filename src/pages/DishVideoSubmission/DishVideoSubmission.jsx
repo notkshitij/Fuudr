@@ -61,24 +61,30 @@ function SampleVideo({ sample }) {
 }
 
 function SearchableRestaurant({ restaurants, status, value, onChange }) {
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const rootRef = useRef(null);
+  const dialogRef = useRef(null);
   const filtered = restaurants.filter(item => item.restaurant_name.toLowerCase().includes(query.toLowerCase()));
-  useEffect(() => {
-    const close = event => { if (!rootRef.current?.contains(event.target)) setOpen(false); };
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, []);
-  return <div className="dish-field" ref={rootRef} onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+  return <div className="dish-field">
     <label htmlFor="restaurant-search">Restaurant</label>
-    <button id="restaurant-search" type="button" className="dish-select" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls="dish-restaurants">
-      <Utensils size={18} /><span className={value ? '' : 'dish-placeholder'}>{value || 'Choose your restaurant'}</span><ChevronDown size={18} />
+    <button id="restaurant-search" type="button" className="dish-select" onClick={() => dialogRef.current.showModal()} aria-haspopup="dialog" aria-controls="dish-restaurants">
+      <Utensils size={18} /><span className={value ? '' : 'dish-placeholder'}>{value || 'Choose your restaurant'}</span><ArrowUpRight size={18} />
     </button>
-    {open && <div className="dish-dropdown" id="dish-restaurants">
-      <div className="dish-dropdown-search"><Search size={18} /><input autoFocus aria-label="Search restaurants" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name…" /></div>
-      <div className="dish-dropdown-list">{filtered.length ? filtered.map(item => <button type="button" key={item.id} onClick={() => { onChange(item); setOpen(false); setQuery(''); }}>{item.restaurant_name}{value === item.restaurant_name && <Check size={16} />}</button>) : <p>{status === 'loading' ? 'Loading restaurants…' : status === 'error' ? 'Could not load restaurants. Please refresh to try again.' : 'No restaurants found.'}</p>}</div>
-    </div>}
+    <dialog
+      ref={dialogRef}
+      className="dish-restaurant-dialog"
+      id="dish-restaurants"
+      aria-labelledby="dish-restaurant-title"
+      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
+    >
+      <header className="dish-restaurant-header">
+        <h2 id="dish-restaurant-title">Choose your restaurant</h2>
+        <button type="button" aria-label="Close restaurant picker" onClick={() => dialogRef.current.close()}>
+          <X size={20} aria-hidden="true" />
+        </button>
+      </header>
+      <div className="dish-restaurant-search"><Search size={18} aria-hidden="true" /><input aria-label="Search restaurants" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name…" /></div>
+      <div className="dish-restaurant-list">{filtered.length ? filtered.map(item => <button type="button" key={item.id} onClick={() => { onChange(item); dialogRef.current.close(); setQuery(''); }}>{item.restaurant_name}{value === item.restaurant_name && <Check size={16} />}</button>) : <p>{status === 'loading' ? 'Loading restaurants…' : status === 'error' ? 'Could not load restaurants. Please refresh to try again.' : 'No restaurants found.'}</p>}</div>
+    </dialog>
   </div>;
 }
 

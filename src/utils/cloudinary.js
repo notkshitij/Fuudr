@@ -59,13 +59,6 @@ const compressImage = (file, maxWidth = 1200, maxHeight = 1200, quality = 0.8) =
 };
 
 export const uploadToCloudinary = async (file, resourceType = 'auto') => {
-  const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME;
-  const apiKey = import.meta.env.VITE_CLOUDINARY_API_KEY;
-
-  if (!cloudName || !apiKey) {
-    throw new Error('Cloudinary cloud name or API key is missing in environment variables.');
-  }
-
   let fileToUpload = file;
   if (file && file.type && file.type.startsWith('image/')) {
     try {
@@ -91,20 +84,24 @@ export const uploadToCloudinary = async (file, resourceType = 'auto') => {
   if (!signatureResponse.ok) {
     throw new Error(signatureData.error || 'Could not authorize the image upload.');
   }
+  const { cloudName, apiKey, timestamp, signature } = signatureData;
+  if (!cloudName || !apiKey || !Number.isInteger(timestamp) || !signature) {
+    throw new Error('The server returned incomplete Cloudinary upload authorization.');
+  }
 
   const formData = new FormData();
   formData.append('file', fileToUpload);
   formData.append('api_key', apiKey);
-  formData.append('timestamp', String(signatureData.timestamp));
-  formData.append('signature', signatureData.signature);
+  formData.append('timestamp', String(timestamp));
+  formData.append('signature', signature);
 
   const url = `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`;
 
   const response = await fetch(url, { method: 'POST', body: formData });
 
   if (!response.ok) {
-    const errorData = await response.json();
-    throw new Error(`Cloudinary Upload Error: ${errorData.error?.message || 'Unknown error'}`);
+    const errorData = await response.json().catch(() => ({}));
+    throw new Error(`Cloudinary upload failed (${response.status}): ${errorData.error?.message || response.statusText || 'Unknown error'}`);
   }
 
   const result = await response.json();

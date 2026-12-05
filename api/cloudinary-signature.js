@@ -26,10 +26,19 @@ export default async function handler(req, res) {
     const user = await getAuthenticatedUser(req);
     if (!user) return res.status(401).json({ error: 'Authentication required.' });
 
-    // Supports the existing environment variable during migration. Prefer the
-    // non-VITE name in Vercel going forward so the secret is clearly server-only.
-    const apiSecret = process.env.CLOUDINARY_API_SECRET || process.env.VITE_CLOUDINARY_API_SECRET;
-    if (!apiSecret) return res.status(500).json({ error: 'Cloudinary API secret is not configured.' });
+    const serverCredentials = process.env.CLOUDINARY_CLOUD_NAME || process.env.CLOUDINARY_API_KEY;
+    const cloudName = (serverCredentials
+      ? process.env.CLOUDINARY_CLOUD_NAME
+      : process.env.VITE_CLOUDINARY_CLOUD_NAME)?.trim();
+    const apiKey = (serverCredentials
+      ? process.env.CLOUDINARY_API_KEY
+      : process.env.VITE_CLOUDINARY_API_KEY)?.trim();
+    const apiSecret = (serverCredentials
+      ? process.env.CLOUDINARY_API_SECRET
+      : process.env.CLOUDINARY_API_SECRET || process.env.VITE_CLOUDINARY_API_SECRET)?.trim();
+    if (!cloudName || !apiKey || !apiSecret) {
+      return res.status(500).json({ error: 'Cloudinary upload credentials are incomplete on the server.' });
+    }
 
     const timestamp = Math.floor(Date.now() / 1000);
     const signature = crypto
@@ -37,7 +46,8 @@ export default async function handler(req, res) {
       .update(`timestamp=${timestamp}${apiSecret}`)
       .digest('hex');
 
-    return res.status(200).json({ timestamp, signature });
+    res.setHeader('Cache-Control', 'no-store');
+    return res.status(200).json({ cloudName, apiKey, timestamp, signature });
   } catch (error) {
     console.error('Cloudinary signing error:', error);
     return res.status(500).json({ error: 'Could not authorize the image upload.' });

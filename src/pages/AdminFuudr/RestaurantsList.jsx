@@ -28,14 +28,28 @@ export default function RestaurantsList() {
 
   const fetchRestaurants = async () => {
     try {
-      const { data, error } = await supabase
-        .rpc('admin_list_partners')
-        .order('created_at', { ascending: false });
+      const [{ data, error }, partnersRes] = await Promise.all([
+        supabase
+          .rpc('admin_list_partners')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('partners')
+          .select('id, is_temporarily_suspended')
+      ]);
 
       if (error) {
         console.error('Error fetching partners:', error);
       } else {
-        setRestaurants(data || []);
+        const suspensionMap = {};
+        (partnersRes?.data || []).forEach(p => {
+          suspensionMap[p.id] = p.is_temporarily_suspended;
+        });
+
+        const merged = (data || []).map(r => ({
+          ...r,
+          is_temporarily_suspended: suspensionMap[r.id] ?? r.is_temporarily_suspended ?? false
+        }));
+        setRestaurants(merged);
       }
     } catch (err) {
       console.error('Fetch error:', err);
@@ -104,7 +118,8 @@ export default function RestaurantsList() {
     const poornima = restaurants.filter(r => r.is_poornima).length;
     const regular = total - poornima;
     const open = restaurants.filter(r => r.is_open !== false).length;
-    return { total, poornima, regular, open };
+    const suspended = restaurants.filter(r => Boolean(r.is_temporarily_suspended)).length;
+    return { total, poornima, regular, open, suspended };
   }, [restaurants]);
 
   const filtered = useMemo(() => {
@@ -113,6 +128,7 @@ export default function RestaurantsList() {
       if (filterType === 'poornima' && !r.is_poornima) return false;
       if (filterType === 'regular' && r.is_poornima) return false;
       if (filterType === 'open' && r.is_open === false) return false;
+      if (filterType === 'suspended' && !r.is_temporarily_suspended) return false;
 
       // Search query
       if (!search.trim()) return true;
@@ -211,6 +227,15 @@ export default function RestaurantsList() {
           >
             Open Now ({counts.open})
           </button>
+          {counts.suspended > 0 && (
+            <button
+              onClick={() => setFilterType('suspended')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${filterType === 'suspended' ? 'bg-rose-600 text-white shadow-sm' : 'text-rose-700 bg-rose-50 hover:bg-rose-100/70'
+                }`}
+            >
+              Suspended ({counts.suspended})
+            </button>
+          )}
         </div>
       </div>
 
@@ -244,10 +269,15 @@ export default function RestaurantsList() {
                 {filtered.map(partner => {
                   const isUpdating = updatingId === partner.id;
                   const isOpen = partner.is_open !== false;
+                  const isSuspended = Boolean(partner.is_temporarily_suspended);
                   return (
                     <tr
                       key={partner.id}
-                      className="cursor-pointer hover:bg-orange-50/40 transition-colors focus-within:bg-orange-50/40"
+                      className={`cursor-pointer transition-colors ${
+                        isSuspended
+                          ? 'bg-rose-50/90 hover:bg-rose-100/80 focus-within:bg-rose-100/80'
+                          : 'hover:bg-orange-50/40 focus-within:bg-orange-50/40'
+                      }`}
                       onClick={() => navigate(`/adminfuudr/restaurants/${partner.id}`)}
                       onKeyDown={event => {
                         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
@@ -278,6 +308,11 @@ export default function RestaurantsList() {
                               {partner.is_poornima && (
                                 <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
                                   <GraduationCap size={11} /> Inside Poornima
+                                </span>
+                              )}
+                              {isSuspended && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 uppercase tracking-wider">
+                                  Suspended
                                 </span>
                               )}
                             </div>
