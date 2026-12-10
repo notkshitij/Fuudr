@@ -1,3 +1,10 @@
+html:has(.dish-page),
+html:has(.dish-page) body {
+  background-color: #f1ede4 !important; /* Match the page in browsers that expose the canvas on overscroll. */
+}
+
+html:has(.dish-page) body { overflow-x: clip; }
+
 .dish-page { --dish-ink: #22251d; --dish-muted: #565a4d; --dish-orange: #ce4829; --dish-line: #d5d2c5; background: #f1ede4; color: var(--dish-ink); font-family: 'Inter', sans-serif; font-size: 14px; line-height: 1.6; }
 .dish-page * { box-sizing: border-box; }
 .dish-page button, .dish-page a, .dish-page input, .dish-page summary { -webkit-tap-highlight-color: transparent; }
@@ -256,3 +263,20 @@
 }
 .dish-sample-videos video { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: contain; background: #20231b; border-radius: 9px; }
 .dish-sample-videos h3 { margin: 8px 0 4px; font-size: clamp(12px, 2.5vw, 15px); line-height: 1.3; }
+
+.dish-restaurant-action {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--dish-ink);
+  font-size: 12px;
+  text-decoration: underline;
+}
+.dish-restaurant-status, .dish-maps-attribution {
+  font-size: 11px;
+  color: var(--dish-muted);
+}
+.dish-maps-attribution {
+  margin: 0;
+  padding: 4px 12px 8px;
+  text-align: right;
+}

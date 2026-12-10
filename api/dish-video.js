@@ -22,8 +22,11 @@ export default {
     } catch {
       return Response.json({ error: 'Invalid submission.' }, { status: 400 });
     }
-    const { partnerId, dish, mobile, upi, size, consent } = input || {};
-    if (!isUploadId(partnerId) || typeof dish !== 'string' || !dish.trim() || dish.trim().length > 120 ||
+    const { partnerId, googlePlaceId, dish, mobile, upi, size, consent } = input || {};
+    const validRestaurant = googlePlaceId === undefined
+      ? isUploadId(partnerId)
+      : typeof googlePlaceId === 'string' && /^[A-Za-z0-9_-]{1,1000}$/.test(googlePlaceId);
+    if (!validRestaurant || typeof dish !== 'string' || !dish.trim() || dish.trim().length > 120 ||
         typeof mobile !== 'string' || !/^[0-9]{10}$/.test(mobile) ||
         typeof upi !== 'string' || upi.trim().length > 120 || !/^[^\s@]+@[^\s@]+$/.test(upi.trim()) ||
         !Number.isInteger(size) || size < 1 || size > MAX_DISH_VIDEO_BYTES || consent !== true) {
@@ -38,7 +41,7 @@ export default {
       const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0].trim() || 'unknown';
       const { error: insertError } = await admin.from('dish_video_submissions').insert({
         id,
-        partner_id: partnerId,
+        ...(googlePlaceId === undefined ? { partner_id: partnerId } : { google_place_id: googlePlaceId }),
         dish_name: dish.trim(),
         mobile: '+91' + mobile,
         upi_id: upi.trim(),

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { ArrowDown, ArrowUpRight, Check, ChevronDown, Clock3, Search, Sparkles, Upload, Utensils, Wallet, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Check, ChevronDown, Clock3, Sparkles, Upload, Wallet, X } from 'lucide-react';
 import { MAX_DISH_VIDEO_BYTES } from '../../../shared/dishVideoLimits';
-import { supabase } from '../../supabaseClient';
+import SearchableRestaurant from './SearchableRestaurant';
 import './DishVideoSubmission.css';
 
 const sampleVideos = [
@@ -14,7 +14,7 @@ const faqs = [
   ['Do I need to edit my video?', 'No. A great clip straight from your camera is enough. Edited videos are welcome too—just keep the dish as the main focus.'],
   ['What should my video look like?', 'Show one dish per submission. You can upload multiple clips of that dish. Aim for 15–30 seconds. Shoot close, use good light, and show the food in motion: sizzling, pouring, breaking or stretching. Portrait is great for a phone screen, but landscape is welcome too.'],
   ['How much will I earn?', 'If we approve your video, you’ll receive ₹30 via UPI within 24 hours of submitting it.'],
-  ['Which restaurant can I film at?', 'Choose a restaurant from the list when adding your dish details. You can film a dine-in, takeaway or delivery order from that restaurant.'],
+  ['Which restaurant can I film at?', 'Search Google Maps for the restaurant when adding your dish details. You can film a dine-in, takeaway or delivery order from that restaurant.'],
 ];
 
 function SampleVideo({ sample }) {
@@ -60,37 +60,18 @@ function SampleVideo({ sample }) {
   );
 }
 
-function SearchableRestaurant({ restaurants, status, value, onChange }) {
-  const [query, setQuery] = useState('');
-  const dialogRef = useRef(null);
-  const filtered = restaurants.filter(item => item.restaurant_name.toLowerCase().includes(query.toLowerCase()));
-  return <div className="dish-field">
-    <label htmlFor="restaurant-search">Restaurant</label>
-    <button id="restaurant-search" type="button" className="dish-select" onClick={() => dialogRef.current.showModal()} aria-haspopup="dialog" aria-controls="dish-restaurants">
-      <Utensils size={18} /><span className={value ? '' : 'dish-placeholder'}>{value || 'Choose your restaurant'}</span><ArrowUpRight size={18} />
-    </button>
-    <dialog
-      ref={dialogRef}
-      className="dish-restaurant-dialog"
-      id="dish-restaurants"
-      aria-labelledby="dish-restaurant-title"
-      onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}
-    >
-      <header className="dish-restaurant-header">
-        <h2 id="dish-restaurant-title">Choose your restaurant</h2>
-        <button type="button" aria-label="Close restaurant picker" onClick={() => dialogRef.current.close()}>
-          <X size={20} aria-hidden="true" />
-        </button>
-      </header>
-      <div className="dish-restaurant-search"><Search size={18} aria-hidden="true" /><input aria-label="Search restaurants" value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name…" /></div>
-      <div className="dish-restaurant-list">{filtered.length ? filtered.map(item => <button type="button" key={item.id} onClick={() => { onChange(item); dialogRef.current.close(); setQuery(''); }}>{item.restaurant_name}{value === item.restaurant_name && <Check size={16} />}</button>) : <p>{status === 'loading' ? 'Loading restaurants…' : status === 'error' ? 'Could not load restaurants. Please refresh to try again.' : 'No restaurants found.'}</p>}</div>
-    </dialog>
-  </div>;
+function scrollToSection(id) {
+  const section = document.getElementById(id);
+  if (!section) return;
+
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'start',
+  });
 }
 
 export default function DishVideoSubmission() {
-  const [restaurants, setRestaurants] = useState([]);
-  const [restaurantStatus, setRestaurantStatus] = useState('loading');
   const [restaurant, setRestaurant] = useState(null);
   const [videos, setVideos] = useState([]);
   const [form, setForm] = useState({ dish: '', mobile: '', upi: '' });
@@ -100,14 +81,13 @@ export default function DishVideoSubmission() {
   const submittingRef = useRef(false);
   const fileRef = useRef(null);
   const successDialogRef = useRef(null);
+
   useEffect(() => {
-    let active = true;
-    supabase.from('partners').select('id, restaurant_name').order('restaurant_name').then(({ data, error }) => {
-      if (!active) return;
-      setRestaurantStatus(error ? 'error' : 'ready');
-      if (data) setRestaurants(data.filter(row => row.restaurant_name));
-    }).catch(() => { if (active) setRestaurantStatus('error'); });
-    return () => { active = false; };
+    const { hash, pathname, search } = window.location;
+    if (hash !== '#submit' && hash !== '#guidelines') return;
+
+    window.history.replaceState(window.history.state, '', pathname + search);
+    scrollToSection(hash.slice(1));
   }, []);
   const addVideos = files => {
     const all = Array.from(files || []);
@@ -145,7 +125,7 @@ export default function DishVideoSubmission() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            partnerId: restaurant.id,
+            googlePlaceId: restaurant.id,
             dish: form.dish.trim(),
             mobile: form.mobile,
             upi: form.upi,
@@ -176,23 +156,23 @@ export default function DishVideoSubmission() {
   return <>
     <Helmet><title>Upload your dish video | Fuudr</title><meta name="description" content="Film what you ordered and share it with Fuudr. Get ₹30 via UPI within 24 hours of submitting an approved video." /><meta name="robots" content="noindex, follow" /></Helmet>
     <main className="dish-page">
-      <header className="dish-topbar"><a href="/" className="dish-brand" aria-label="Fuudr home"><img src="/favicon.png" alt="" />fuudr<span>.</span></a><span className="dish-topbar-label">FOR THE LOVE OF FOOD</span><a className="dish-topbar-link" href="#submit">Start creating <ArrowUpRight size={16} /></a></header>
+      <header className="dish-topbar"><a href="/" className="dish-brand" aria-label="Fuudr home"><img src="/favicon.png" alt="" />fuudr<span>.</span></a><span className="dish-topbar-label">FOR THE LOVE OF FOOD</span><button type="button" className="dish-topbar-link" onClick={() => scrollToSection('submit')}>Start creating <ArrowUpRight size={16} /></button></header>
       <section className="dish-hero dish-container">
         <div className="dish-hero-copy">
           <span className="dish-eyebrow"><span /> CREATE • UPLOAD • EARN</span>
           <h1>Film what you ordered.<br /><em>Earn ₹30.</em></h1>
           <p>Film one dish per submission. Show the sizzle, cheese pull, steam or crunch. Upload it raw or edited.</p>
-          <div className="dish-hero-actions"><a href="#submit" className="dish-primary">Upload your video <ArrowUpRight size={20} /></a><a href="#guidelines" className="dish-text-link">See sample videos <ArrowDown size={16} /></a></div>
+          <div className="dish-hero-actions"><button type="button" className="dish-primary" onClick={() => scrollToSection('submit')}>Upload your video <ArrowUpRight size={20} /></button><button type="button" className="dish-text-link" onClick={() => scrollToSection('guidelines')}>See sample videos <ArrowDown size={16} /></button></div>
           <div className="dish-hero-note"><Check size={16} /> If approved, get ₹30 via UPI within 24 hours of submitting.</div>
         </div>
         <div className="dish-hero-visual">
           <div className="dish-food-frame"><img src="/images/fuudr-discovery-creamy-pasta-reel.webp" alt="A freshly baked pizza with melted cheese and herbs, a close-up shot idea for your dish video" fetchPriority="high" /><div className="dish-frame-top"><span><span /> SHOT INSPIRATION</span><Sparkles size={20} /></div><div className="dish-frame-caption"><span>SHOW THE DISH UP CLOSE</span><p>Show what makes<br />it delicious.</p><div><Clock3 size={15} /> Aim for 15–30 seconds</div></div></div>
           <div className="dish-reward-sticker"><Wallet size={22} /><div><strong>₹30<span> / approved video</span></strong><small>Paid via UPI</small></div></div>
-          
+
         </div>
       </section>
       <div className="dish-process dish-container"><div><span>01</span><p><strong>Film one dish</strong><small>Multiple clips of the same dish are welcome.</small></p></div><div><span>02</span><p><strong>Upload your reel or video</strong><small>Raw and edited videos are welcome.</small></p></div><div><span>03</span><p><strong>Hear from Fuudr</strong><small>We’ll reach out after checking your video.</small></p></div></div>
-      <section className="dish-inspiration dish-container" id="guidelines">
+      <section className="dish-inspiration dish-container" id="guidelines" tabIndex={-1}>
         <div className="dish-section-heading">
           <h2>Sample videos</h2>
           <p>See how to film your dish up close.</p>
@@ -201,7 +181,7 @@ export default function DishVideoSubmission() {
           {sampleVideos.map(sample => <SampleVideo key={sample.src} sample={sample} />)}
         </div>
       </section>
-      <section className="dish-submit-section" id="submit">
+      <section className="dish-submit-section" id="submit" tabIndex={-1}>
         <div className="dish-submit-collage" aria-hidden="true">
           <img src="/images/fuudr-brand-pizza-base-collage.webp" alt="" loading="lazy" decoding="async" />
           <img src="/images/fuudr-restaurant-kitchen-chef-counter.webp" alt="" loading="lazy" decoding="async" />
@@ -233,7 +213,7 @@ export default function DishVideoSubmission() {
                 <input id="dish-name" name="dish" value={form.dish} onChange={update} placeholder="e.g. Masala dosa" maxLength={120} required />
               </div>
             </div>
-            <div className="dish-form-section"><SearchableRestaurant restaurants={restaurants} status={restaurantStatus} value={restaurant?.restaurant_name} onChange={setRestaurant} /></div>
+            <div className="dish-form-section"><SearchableRestaurant value={restaurant} onChange={setRestaurant} /></div>
             <div className="dish-form-section"><div className="dish-field"><label htmlFor="mobile-number">Mobile number</label><div className="dish-input-prefix"><span>+91</span><input id="mobile-number" name="mobile" type="tel" autoComplete="tel-national" inputMode="numeric" maxLength={10} pattern="[0-9]{10}" value={form.mobile} onChange={update} placeholder="10-digit mobile number" required /></div></div><div className="dish-field"><label htmlFor="upi-id">UPI ID</label><input id="upi-id" name="upi" autoCapitalize="none" spellCheck={false} value={form.upi} onChange={update} placeholder="yourname@bank" maxLength={120} pattern="[^\s@]+@[^\s@]+" required /></div></div>
             <label className="dish-consent"><input type="checkbox" name="confirmOriginal" required /><span>I confirm that I created these videos.</span></label>
             <button className="dish-primary dish-submit-button" type="submit" aria-busy={uploading}>
