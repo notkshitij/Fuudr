@@ -54,6 +54,14 @@ export default {
       if (insertError?.code === '23503') {
         return Response.json({ error: 'Choose an available restaurant.' }, { status: 400 });
       }
+      if (googlePlaceId !== undefined &&
+          ['PGRST204', '42703'].includes(insertError?.code) &&
+          insertError.message?.includes('google_place_id')) {
+        console.error('Dish video uploads require Supabase migration 202612100001.');
+        return Response.json({
+          error: 'Uploads for places from Google Maps are temporarily unavailable. Please try again later.',
+        }, { status: 503 });
+      }
       if (insertError) throw insertError;
 
       let upload;

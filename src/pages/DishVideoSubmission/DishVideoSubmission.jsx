@@ -162,7 +162,22 @@ export default function DishVideoSubmission() {
           <span className="dish-eyebrow"><span /> CREATE • UPLOAD • EARN</span>
           <h1>Film what you ordered.<br /><em>Earn ₹30.</em></h1>
           <p>Film one dish per submission. Show the sizzle, cheese pull, steam or crunch. Upload it raw or edited.</p>
-          <div className="dish-hero-actions"><button type="button" className="dish-primary" onClick={() => scrollToSection('submit')}>Upload your video <ArrowUpRight size={20} /></button><button type="button" className="dish-text-link" onClick={() => scrollToSection('guidelines')}>See sample videos <ArrowDown size={16} /></button></div>
+          <div className="dish-hero-actions">
+            <button type="button" className="dish-primary" onClick={() => scrollToSection('submit')}>
+              Upload your video <ArrowUpRight size={20} />
+            </button>
+            <button type="button" className="dish-sample-button" onClick={() => scrollToSection('guidelines')}>
+              See sample videos <ArrowDown size={14} aria-hidden="true" />
+            </button>
+            <div className="dish-delivery-note">
+              <p>Dining in or ordering delivery? Film your dish and upload it here.</p>
+              <div className="dish-delivery-apps">
+                <img src="/images/delivery-apps/zomato.png" alt="Zomato" width="64" height="64" />
+                <img src="/images/delivery-apps/swiggy.png" alt="Swiggy" width="64" height="64" />
+                <img src="/images/delivery-apps/toing.png" alt="Toing" width="64" height="64" />
+              </div>
+            </div>
+          </div>
           <div className="dish-hero-note"><Check size={16} /> If approved, get ₹30 via UPI within 24 hours of submitting.</div>
         </div>
         <div className="dish-hero-visual">
@@ -192,7 +207,12 @@ export default function DishVideoSubmission() {
           <form className="dish-form" onSubmit={handleSubmit}>
             <fieldset className="dish-form-fields" disabled={uploading}>
             <div className="dish-form-section"><div className="dish-step-heading"><h3>Add your videos</h3></div>
-              <div className="dish-upload-zone"><p><strong>One dish per submission.</strong> Add one or more clips of the same dish. Max 100 MB per clip.</p><button className="dish-primary" type="button" onClick={() => fileRef.current?.click()}><Upload size={18} />{videos.length ? 'Add more videos' : 'Upload videos'}</button></div>
+              <div className="dish-upload-zone">
+                <p><strong>One dish per submission.</strong> Add one or more clips of the same dish. Max 100 MB per clip.</p>
+                <button className="dish-primary" type="button" onClick={() => fileRef.current?.click()}>
+                  <Upload size={18} />{videos.length ? 'Add more videos' : 'Upload videos'}
+                </button>
+              </div>
               <input ref={fileRef} type="file" accept="video/*" multiple onChange={event => { addVideos(event.target.files); event.target.value = ''; }} hidden />
               {videos.length > 0 && (
                 <ul className="dish-video-list" aria-label="Selected videos">
@@ -250,8 +270,8 @@ export default function DishVideoSubmission() {
           <X size={20} aria-hidden="true" />
         </button>
         <span className="dish-success-icon"><Check size={24} aria-hidden="true" /></span>
-        <h2 id="dish-success-title">Thanks for submitting!</h2>
-        <p id="dish-success-message">We’ll reach out at the mobile number you provided once we’ve checked your submission.</p>
+        <h2 id="dish-success-title">Upload complete</h2>
+        <p id="dish-success-message">You can close this page. We’ll reach out at the mobile number you provided once we’ve checked your submission.</p>
         <button
           className="dish-primary dish-success-upload"
           type="button"

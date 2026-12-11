@@ -27,7 +27,22 @@ html:has(.dish-page) body { overflow-x: clip; }
 .dish-hero-actions { display: flex; align-items: flex-start; flex-direction: column; gap: 18px; margin: 28px 0 23px; }
 .dish-primary { display: inline-flex; justify-content: center; align-items: center; gap: 20px; background: var(--dish-orange); color: #fff; padding: 15px 24px; border-radius: 9px; font-size: 14px; font-weight: 600; min-height: 52px; transition: background .18s, transform .18s; }
 .dish-primary:hover { background: #ac361c; transform: translateY(-1px); }
-.dish-text-link { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; border-bottom: 1px solid #bbbcae; padding-bottom: 3px; }
+.dish-sample-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-top: -10px;
+  color: var(--dish-muted);
+  font-size: 13px;
+}
+.dish-sample-button:is(:hover, :focus-visible) { text-decoration: underline; }
+@keyframes dish-sample-arrow {
+  50% { transform: translateY(3px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dish-sample-button:is(:hover, :focus-visible) > svg { animation: dish-sample-arrow .5s ease-in-out; }
+}
 .dish-hero-note { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--dish-ink); }
 .dish-hero-note svg { color: #5d7148; }
 .dish-hero-visual { position: relative; padding: 0 21px 25px 0; }
@@ -82,6 +97,25 @@ html:has(.dish-page) body { overflow-x: clip; }
 .dish-form-section + .dish-form-section { border-top: 1px solid var(--dish-line); padding-top: 12px; margin-top: 12px; }
 .dish-step-heading { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
 .dish-step-heading h3 { margin: 0; line-height: 1.3; font-size: 15px; font-weight: 600; letter-spacing: -.3px; }
+.dish-delivery-note {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px 12px 16px;
+  border: 1px solid var(--dish-line);
+  border-radius: 12px;
+  background: #faf7ef;
+  text-align: center;
+}
+.dish-delivery-note > p { margin: 0; font-size: 13px; color: var(--dish-muted); }
+.dish-delivery-apps { display: flex; justify-content: space-evenly; }
+.dish-delivery-apps > img {
+  width: clamp(44px, 14vw, 64px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 12px;
+}
 .dish-upload-zone {
   display: flex;
   flex-direction: column;
@@ -99,47 +133,58 @@ html:has(.dish-page) body { overflow-x: clip; }
 .dish-upload-zone .dish-primary { width: 100%; gap: 9px; min-height: 48px; padding: 12px; font-size: 13px; }
 .dish-field { position: relative; margin-bottom: 9px; }
 .dish-field > label { display: block; font-size: 12px; font-weight: 500; margin-bottom: 4px; }
-.dish-field > input, .dish-select, .dish-input-prefix { width: 100%; min-height: 44px; border: 1px solid #dcded2; border-radius: 7px; padding: 7px 10px; background: #faf7ef; color: var(--dish-ink); }
-.dish-select { display: flex; align-items: center; gap: 10px; font-size: 13px; text-align: left; }
-.dish-select > span { flex: 1; }
-.dish-select > svg { color: #828773; }
+.dish-field > input, .dish-restaurant-picker > input, .dish-input-prefix { width: 100%; min-height: 44px; border: 1px solid #dcded2; border-radius: 7px; padding: 7px 10px; background: #faf7ef; color: var(--dish-ink); }
 .dish-placeholder, .dish-page input::placeholder { color: #85877b; font-size: 12px; }
 .dish-input-prefix { display: flex; align-items: center; gap: 12px; }
 .dish-input-prefix > span { border-right: 1px solid var(--dish-line); padding-right: 12px; font-size: 13px; }
 .dish-input-prefix input { border: 0; outline: 0; background: transparent; width: 100%; }
 .dish-field > input:focus-visible,
-.dish-select:focus-visible,
+.dish-restaurant-picker > input:focus-visible,
 .dish-input-prefix input:focus-visible { outline: none; }
 .dish-field > input:focus,
-.dish-select:focus-visible,
+.dish-restaurant-picker > input:focus,
 .dish-input-prefix:focus-within { background: #faf5ed; border-bottom-color: #a64227; }
-.dish-restaurant-dialog {
-  position: fixed;
-  inset: 0;
-  width: min(440px, calc(100% - 32px));
-  height: min(520px, calc(100dvh - 32px));
-  margin: auto;
-  padding: 0;
-  border: 1px solid var(--dish-line);
-  border-radius: 16px;
-  background: #faf7ef;
-  color: var(--dish-ink);
+.dish-restaurant-picker { position: relative; }
+.dish-restaurant-picker > input { min-height: 36px; padding-block: 4px; }
+.dish-dropdown {
+  position: absolute;
+  z-index: 3;
+  inset: calc(100% + 4px) 0 auto;
   overflow: hidden;
+  border: 1px solid var(--dish-line);
+  border-radius: 8px;
+  background: #faf7ef;
+  box-shadow: 0 8px 20px #282a2126;
 }
-.dish-restaurant-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
-.dish-restaurant-dialog::backdrop { background: #20231b99; }
-.dish-restaurant-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 12px 8px 18px; }
-.dish-restaurant-header h2 { margin: 0; font-size: 18px; font-weight: 600; }
-.dish-restaurant-header button { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 7px; }
-.dish-restaurant-search { display: flex; align-items: center; gap: 8px; padding: 0 16px; border-block: 1px solid var(--dish-line); }
-.dish-restaurant-search input { border: 0; width: 100%; min-height: 44px; background: transparent; }
-.dish-restaurant-search input:focus-visible { outline: none; }
-.dish-restaurant-search:focus-within { background: #faf5ed; border-bottom-color: #a64227; }
-.dish-restaurant-list { overflow-y: auto; overscroll-behavior: contain; padding: 8px; }
-.dish-restaurant-list button { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; padding: 12px; min-height: 44px; border-radius: 4px; font-size: 14px; }
-.dish-restaurant-list button:focus-visible { outline-offset: -3px; }
-.dish-restaurant-list button:hover, .dish-restaurant-header button:hover { background: #eeefe4; }
-.dish-restaurant-list p { padding: 12px; font-size: 13px; }
+.dish-dropdown-list {
+  max-height: min(11rem, 32dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dish-dropdown-list button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.dish-dropdown-list button + button { border-top: 1px solid var(--dish-line); }
+.dish-dropdown-list button:hover, .dish-dropdown-list button:focus-visible { background: #eeefe4; }
+.dish-dropdown-list button:focus-visible { outline-offset: -3px; }
+.dish-place-name { display: block; font-weight: 600; }
+.dish-place-address {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--dish-muted);
+  font-size: 11px;
+}
+.dish-dropdown-list > p { margin: 0; padding: 12px; font-size: 12px; }
 .dish-video-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 10px 0 0; }
 .dish-video-chip { display: inline-flex; align-items: center; min-width: 0; max-width: min(100%, 220px); padding-left: 9px; border: 1px solid var(--dish-line); border-radius: 6px; background: #f1f2e9; font-size: 12px; }
 .dish-video-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -210,7 +255,7 @@ html:has(.dish-page) body { overflow-x: clip; }
   .dish-desktop-break { display: none; }
   .dish-hero-actions { gap: 12px; margin: 23px 0 14px; }
   .dish-hero-actions .dish-primary { width: 100%; justify-content: space-between; }
-  .dish-text-link { align-self: center; min-height: 36px; }
+  .dish-sample-button { align-self: center; margin-top: -6px; }
   .dish-hero-note { justify-content: center; }
   .dish-hero-visual { width: min(100%, 410px); margin-inline: auto; padding: 0 10px 26px 0; }
   .dish-food-frame { height: 365px; border-radius: 125px 125px 14px 14px; }
@@ -277,6 +322,7 @@ html:has(.dish-page) body { overflow-x: clip; }
 }
 .dish-maps-attribution {
   margin: 0;
-  padding: 4px 12px 8px;
+  padding: 3px 12px;
+  font-size: 10px;
   text-align: right;
 }
