@@ -1,6 +1,8 @@
 import { defineConfig, loadEnv } from 'vite'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import react from '@vitejs/plugin-react'
 
 const localApi = () => ({
@@ -15,7 +17,9 @@ const localApi = () => ({
           return
         }
 
-        const { default: handler, POST } = await import(`./api/${endpoint}.js`)
+        // Vite runs bundled config from .vite-temp, outside the project API directory.
+        const moduleUrl = pathToFileURL(resolve(server.config.root, 'api', endpoint + '.js'))
+        const { default: handler, POST } = await import(moduleUrl.href)
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)
         const rawBody = Buffer.concat(chunks)
@@ -88,6 +92,11 @@ export default defineConfig(({ mode }) => {
       output: {
         codeSplitting: {
           groups: [
+            {
+              name: 'video-compression',
+              test: /node_modules[\\/]mediabunny[\\/]/,
+              priority: 45,
+            },
             {
               name: 'supabase-vendor',
               test: /node_modules[\\/]@supabase/,
