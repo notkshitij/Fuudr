@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Plus, 
@@ -18,7 +18,8 @@ import {
   Sparkles, 
   Search,
   ExternalLink,
-  LoaderCircle
+  LoaderCircle,
+  Bookmark
 } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 import { uploadToCloudinary } from '../../../utils/cloudinary';
@@ -35,133 +36,26 @@ async function cleanUpReelVideos(reels, provider, deleteVideo) {
   }
 }
 
-const ReelPlayer = ({ item, onClose }) => {
-  const reels = (item.reels || []).filter(r => r.video_url);
-  const [currentIdx, setCurrentIdx] = React.useState(0);
-  const [isPlaying, setIsPlaying] = React.useState(true);
-  const [showIcon, setShowIcon] = React.useState(false);
-  const [progress, setProgress] = React.useState(0);
-  const videoRef = React.useRef(null);
+function compareReelDates(a, b) {
+  return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0) || String(a.id).localeCompare(String(b.id));
+}
 
-  const goTo = (idx) => {
-    if (idx < 0 || idx >= reels.length) return;
-    setCurrentIdx(idx);
-    setProgress(0);
-    setIsPlaying(true);
-  };
-
-  const togglePlay = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) v.play().catch(() => {});
-    else v.pause();
-    setShowIcon(true);
-    setTimeout(() => setShowIcon(false), 700);
-  };
-
-  React.useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return;
-    const onTimeUpdate = () => setProgress(v.duration ? v.currentTime / v.duration : 0);
-    const onEnded = () => { if (currentIdx < reels.length - 1) goTo(currentIdx + 1); };
-    v.addEventListener('timeupdate', onTimeUpdate);
-    v.addEventListener('ended', onEnded);
-    return () => { v.removeEventListener('timeupdate', onTimeUpdate); v.removeEventListener('ended', onEnded); };
-  }, [currentIdx]);
-
-  if (reels.length === 0) return (
-    <div className="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center" onClick={onClose}>
-      <div className="text-center text-slate-400 p-8">
-        <Video size={48} className="mx-auto mb-4 opacity-30" />
-        <p className="text-lg font-bold text-slate-300">No Reel Available</p>
-      </div>
-    </div>
-  );
-
-  const videoUrl = reels[currentIdx].video_url;
-
-  return (
-    <div className="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center" onClick={onClose}>
-      <button onClick={onClose} className="absolute top-6 right-6 text-white/60 hover:text-white bg-white/10 p-2 rounded-full hover:bg-white/20 transition-colors z-10">
-        <X size={24} />
-      </button>
-
-      <div
-        className="relative bg-black shadow-2xl overflow-hidden"
-        style={{ width: 'min(380px, 90vw)', aspectRatio: '9/16', borderRadius: '2rem' }}
-        onClick={(e) => { e.stopPropagation(); togglePlay(); }}
-      >
-        <AdaptiveVideo
-          key={reels[currentIdx].id}
-          ref={videoRef}
-          src={videoUrl}
-          className="w-full h-full object-cover"
-          autoPlay
-          playsInline
-          onPlay={() => setIsPlaying(true)}
-          onPause={() => setIsPlaying(false)}
-        />
-
-        {/* Story bars */}
-        <div className="absolute top-4 left-4 right-4 flex gap-1.5 z-10" onClick={e => e.stopPropagation()}>
-          {reels.map((_, i) => (
-            <div key={i} className="flex-1 h-0.5 bg-white/30 rounded-full overflow-hidden cursor-pointer" onClick={() => goTo(i)}>
-              <div
-                className="h-full bg-white rounded-full transition-none"
-                style={{ width: i < currentIdx ? '100%' : i === currentIdx ? `${progress * 100}%` : '0%' }}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* Left / Right tap zones */}
-        <div className="absolute inset-y-0 left-0 w-1/3 z-10" onClick={(e) => { e.stopPropagation(); goTo(currentIdx - 1); }} />
-        <div className="absolute inset-y-0 right-0 w-1/3 z-10" onClick={(e) => { e.stopPropagation(); goTo(currentIdx + 1); }} />
-
-        {/* Arrow icons */}
-        {currentIdx > 0 && (
-          <div className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none z-10">
-            <div className="bg-black/40 backdrop-blur-sm rounded-full p-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" stroke="white" strokeWidth="2.5" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
-            </div>
-          </div>
-        )}
-        {currentIdx < reels.length - 1 && (
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none z-10">
-            <div className="bg-black/40 backdrop-blur-sm rounded-full p-2">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" stroke="white" strokeWidth="2.5" viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom overlay */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent pointer-events-none" />
-        <div className="absolute bottom-0 left-0 right-0 p-6 pointer-events-none">
-          <p className="text-orange-400 font-black text-xs uppercase tracking-widest mb-1">{item.category_name}</p>
-          <h3 className="text-white font-bold text-2xl leading-tight mb-1">{item.name}</h3>
-          {item.description && <p className="text-white/70 text-sm mb-3 line-clamp-2">{item.description}</p>}
-          <div className="bg-orange-500 text-white font-bold px-4 py-1.5 rounded-full w-max text-sm shadow-lg">₹{item.price}</div>
-        </div>
-
-        {/* Play/pause flash */}
-        {showIcon && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-            <div className="bg-black/50 rounded-full p-5">
-              {isPlaying
-                ? <Play className="text-white fill-white" size={32} />
-                : <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="white" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
-              }
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
+function getMenuVideo(item) {
+  const reels = item.reels || [];
+  const selected = reels.find(reel => reel.id === item.menu_reel_id);
+  if (selected) return selected;
+  return reels.reduce((first, reel) => !first || compareReelDates(reel, first) > 0 ? reel : first, null);
+}
 
 const MenuManager = ({ user, adminRestaurantId }) => {
   const navigate = useNavigate();
   const [menuItems, setMenuItems] = useState([]);
+  const [menuView, setMenuView] = useState(adminRestaurantId ? 'all' : 'menu');
+  const [selectedCategory, setSelectedCategory] = useState(null);
+  const [selectedDishId, setSelectedDishId] = useState(null);
+  const [savingMenuVideos, setSavingMenuVideos] = useState(new Set());
+  const pendingMenuVideos = useRef(new Set());
+  const [menuVideoError, setMenuVideoError] = useState('');
   const [categories, setCategories] = useState([]);
   const [partnerAddons, setPartnerAddons] = useState([]);
   const [selectedAddonIds, setSelectedAddonIds] = useState([]);
@@ -173,14 +67,12 @@ const MenuManager = ({ user, adminRestaurantId }) => {
   const [editItem, setEditItem] = useState(null); 
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
   const [deletingItemId, setDeletingItemId] = useState(null);
-  const [activeVideoItem, setActiveVideoItem] = useState(null);
   const [previewVideoUrl, setPreviewVideoUrl] = useState(null);
   const [previewImageUrl, setPreviewImageUrl] = useState(null);
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'in_stock' | 'out_of_stock'
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -200,10 +92,10 @@ const MenuManager = ({ user, adminRestaurantId }) => {
   const fetchMenu = async () => {
     setLoading(true);
     try {
-      // Fetch menu items along with reels and linked addons
+      const reelFields = 'id, video_url, video_provider, provider_video_id, thumbnail_url, created_at';
       let { data, error } = await supabase
         .from('menu_items')
-        .select('*, reels(id, video_url, video_provider, provider_video_id, thumbnail_url), menu_item_addons(id, addon_id, dish_addons(*))')
+        .select(`*, reels(${reelFields}), menu_item_addons(id, addon_id, dish_addons(*))`)
         .eq('partner_id', user.id)
         .order('created_at', { ascending: false });
 
@@ -211,12 +103,20 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         // Graceful fallback if junction table is still being initialized
         const fallback = await supabase
           .from('menu_items')
-          .select('*, reels(id, video_url, video_provider, provider_video_id, thumbnail_url)')
+          .select(`*, reels(${reelFields})`)
           .eq('partner_id', user.id)
           .order('created_at', { ascending: false });
+        if (fallback.error) throw fallback.error;
         data = fallback.data;
       }
-      setMenuItems(data || []);
+      setMenuItems((data || []).map(item => {
+        const published = (item.reels || []).filter(reel => reel.video_url?.trim());
+        published.sort((a, b) => {
+          const chosenFirst = Number(b.id === item.menu_reel_id) - Number(a.id === item.menu_reel_id);
+          return chosenFirst || compareReelDates(a, b);
+        });
+        return { ...item, reels: published };
+      }));
     } catch (err) {
       console.error("Error fetching menu:", err);
     } finally {
@@ -264,8 +164,10 @@ const MenuManager = ({ user, adminRestaurantId }) => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape') {
-        if (activeVideoItem) {
-          setActiveVideoItem(null);
+        if (previewVideoUrl) {
+          setPreviewVideoUrl(null);
+        } else if (previewImageUrl) {
+          setPreviewImageUrl(null);
         } else if (isModalOpen) {
           resetModal();
         }
@@ -273,7 +175,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeVideoItem, isModalOpen]);
+  }, [previewVideoUrl, previewImageUrl, isModalOpen]);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -357,7 +259,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         setSelectedAddonIds([]);
       }
 
-      setExistingReels(reelsRes.data || []);
+      setExistingReels(reelsRes.data ?? item.reels ?? []);
       setIsModalOpen(true);
     } catch (err) {
       console.error("Error opening edit modal:", err);
@@ -582,14 +484,14 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         let { error: updateError } = await supabase
           .from('menu_items')
           .update(updatePayload)
-          .eq('id', editItem.id);
+          .eq('id', editItem.id).select('id').single();
 
         // Fallback retry if column is_in_stock doesn't exist yet in Supabase schema
         if (updateError && (updateError.code === 'PGRST204' || updateError.message?.includes('is_in_stock'))) {
           console.warn("Retrying update without is_in_stock until database migration is run");
           const updateWithoutStock = { ...updatePayload };
           delete updateWithoutStock.is_in_stock;
-          const retry = await supabase.from('menu_items').update(updateWithoutStock).eq('id', editItem.id);
+          const retry = await supabase.from('menu_items').update(updateWithoutStock).eq('id', editItem.id).select('id').single();
           updateError = retry.error;
         }
 
@@ -672,14 +574,52 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     }
   };
 
-  const inStockCount = menuItems.filter(m => m.is_in_stock !== false).length;
-  const outOfStockCount = menuItems.filter(m => m.is_in_stock === false).length;
+  const selectMenuVideo = async (item, reel) => {
+    if (item.menu_reel_id === reel.id || pendingMenuVideos.current.has(item.id)) return;
+    pendingMenuVideos.current.add(item.id);
+    setSavingMenuVideos(new Set(pendingMenuVideos.current));
+    setMenuVideoError('');
+    try {
+      const { data, error } = await supabase.from('menu_items')
+        .update({ menu_reel_id: reel.id })
+        .eq('id', item.id)
+        .eq('partner_id', user.id)
+        .select('menu_reel_id')
+        .single();
+      if (error) throw error;
 
-  const filteredMenuItems = menuItems.filter(item => {
-    if (stockFilter === 'in_stock') return item.is_in_stock !== false;
-    if (stockFilter === 'out_of_stock') return item.is_in_stock === false;
-    return true;
-  });
+      setMenuItems(current => current.map(dish => dish.id === item.id ? {
+        ...dish,
+        menu_reel_id: data.menu_reel_id,
+        reels: [...dish.reels].sort((a, b) =>
+          Number(b.id === data.menu_reel_id) - Number(a.id === data.menu_reel_id) || compareReelDates(a, b)),
+      } : dish));
+    } catch (error) {
+      console.error('Could not select menu video:', error);
+      setMenuVideoError(`Could not save the menu video for ${item.name}. Try again.`);
+    } finally {
+      pendingMenuVideos.current.delete(item.id);
+      setSavingMenuVideos(new Set(pendingMenuVideos.current));
+    }
+  };
+
+  const showAllVideos = menuView === 'all';
+  const dishCategory = item => item.category_name?.trim() || 'Uncategorized';
+  const allCategories = [...new Set(menuItems.map(dishCategory))].sort((a, b) => a.localeCompare(b));
+  const categoryFilter = allCategories.includes(selectedCategory) ? selectedCategory : null;
+  const filteredMenuItems = categoryFilter
+    ? menuItems.filter(item => dishCategory(item) === categoryFilter)
+    : menuItems;
+  const getVideos = dishes => dishes.flatMap(item => (item.reels || []).map(reel => ({ item, reel })))
+    .sort((a, b) => compareReelDates(a.reel, b.reel));
+  const allVideos = getVideos(menuItems);
+  const categoryDishes = categoryFilter
+    ? filteredMenuItems.filter(item => item.reels?.length).sort((a, b) => a.name.localeCompare(b.name))
+    : [];
+  const dishFilter = categoryDishes.find(item => item.id === selectedDishId);
+  const visibleVideos = dishFilter
+    ? getVideos([dishFilter])
+    : categoryFilter ? getVideos(filteredMenuItems) : allVideos;
 
   return (
     <div className="animate-fadeIn pb-10">
@@ -698,48 +638,116 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         </button>
       </div>
 
-      {/* Stock Filter Chips */}
-      {menuItems.length > 0 && (
-        <div className="flex items-center gap-2 mb-6 overflow-x-auto pb-1">
+      <div className="flex gap-2 mb-4" role="group" aria-label="Restaurant menu view">
+        {[['all', 'All', allVideos.length], ['menu', 'Menu', menuItems.length]].map(([view, label, count]) => (
           <button
-            onClick={() => setStockFilter('all')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              stockFilter === 'all'
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            key={view}
+            type="button"
+            aria-pressed={menuView === view}
+            onClick={() => setMenuView(view)}
+            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
+              menuView === view
+                ? 'border-orange-600 bg-orange-600 text-white'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            All Dishes ({menuItems.length})
+            {label} ({count})
           </button>
-          <button
-            onClick={() => setStockFilter('in_stock')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              stockFilter === 'in_stock'
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            In Stock ({inStockCount})
-          </button>
-          <button
-            onClick={() => setStockFilter('out_of_stock')}
-            className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-              stockFilter === 'out_of_stock'
-                ? 'bg-rose-600 text-white shadow-sm'
-                : 'bg-white text-slate-600 border border-slate-200 hover:bg-rose-50 hover:text-rose-700'
-            }`}
-          >
-            <span className="w-2 h-2 rounded-full bg-rose-500" />
-            Out of Stock ({outOfStockCount})
-          </button>
+        ))}
+      </div>
+
+      {allCategories.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by food category">
+          {[null, ...allCategories].map(category => (
+            <button
+              key={category === null ? 'all-categories' : `category-${category}`}
+              type="button"
+              aria-pressed={categoryFilter === category}
+              onClick={() => {
+                setSelectedCategory(category);
+                setSelectedDishId(null);
+              }}
+              className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                categoryFilter === category ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {category ?? 'All categories'}
+            </button>
+          ))}
         </div>
       )}
+      {showAllVideos && categoryDishes.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2 pl-3 border-l border-slate-200" role="group" aria-label={`Filter ${categoryFilter} videos by dish`}>
+          {[null, ...categoryDishes].map(dish => {
+            const selected = dish ? dishFilter?.id === dish.id : !dishFilter;
+            return (
+              <button
+                key={dish ? `dish-${dish.id}` : 'all-dishes'}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setSelectedDishId(dish?.id ?? null)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                  selected ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {dish?.name ?? 'All items'}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {showAllVideos && menuVideoError && <p role="alert" className="mb-3 text-sm text-red-700">{menuVideoError}</p>}
 
       {loading ? (
         <div className="flex justify-center items-center h-64">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500"></div>
         </div>
+      ) : showAllVideos ? (
+        visibleVideos.length ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-3.5">
+            {visibleVideos.map(({ item, reel }) => {
+              const selected = getMenuVideo(item)?.id === reel.id;
+              const saving = savingMenuVideos.has(item.id);
+              return (
+                <div key={reel.id} className="relative aspect-[4/5] overflow-hidden rounded-2xl bg-slate-900">
+                  <button
+                    type="button"
+                    aria-label={`Play ${item.name} video`}
+                    onClick={() => setPreviewVideoUrl(reel.video_url)}
+                    className="absolute inset-0 w-full text-left text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-orange-500"
+                  >
+                    {reel.thumbnail_url ? (
+                      <img src={reel.thumbnail_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    ) : (
+                      <span className="absolute inset-0 flex items-center justify-center text-slate-400"><Video size={28} /></span>
+                    )}
+                    <span className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/90 to-transparent p-3 pt-8">
+                      <Play size={14} className="shrink-0" />
+                      <span className="truncate text-sm font-semibold">{item.name}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Use this ${item.name} video in the menu`}
+                    aria-pressed={selected}
+                    disabled={saving}
+                    title={selected ? 'Selected menu video' : 'Use in menu'}
+                    onClick={() => void selectMenuVideo(item, reel)}
+                    className={`absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full text-white focus-visible:ring-2 focus-visible:ring-white disabled:opacity-70 ${
+                      selected ? 'bg-orange-600' : 'bg-black/65 hover:bg-black/85'
+                    }`}
+                  >
+                    <Bookmark size={17} fill={selected ? 'currentColor' : 'none'} aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+            {categoryFilter ? `No videos in ${categoryFilter} yet.` : 'No videos for this restaurant yet.'}
+          </div>
+        )
       ) : menuItems.length === 0 ? (
         <div className="bg-white p-12 rounded-3xl shadow-sm border border-slate-100 flex flex-col items-center justify-center text-center">
           <div className="w-24 h-24 bg-orange-50 rounded-full flex items-center justify-center mb-4">
@@ -755,35 +763,24 @@ const MenuManager = ({ user, adminRestaurantId }) => {
             Add Your First Dish
           </button>
         </div>
-      ) : filteredMenuItems.length === 0 ? (
-        <div className="bg-white p-12 rounded-3xl shadow-sm border border-slate-100 flex flex-col items-center justify-center text-center">
-          <h3 className="text-xl font-bold text-slate-900 mb-2">No dishes match this stock filter</h3>
-          <p className="text-slate-500 text-sm mb-4">Currently no dishes are marked as {stockFilter === 'in_stock' ? 'in stock' : 'out of stock'}.</p>
-          <button
-            onClick={() => setStockFilter('all')}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs transition-colors"
-          >
-            View All Dishes
-          </button>
-        </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 sm:gap-3.5">
           {filteredMenuItems.map(item => {
             const isInStock = item.is_in_stock !== false;
             const isAvailable = item.is_available;
-            const hasReel = item.reels && item.reels.length > 0 && item.reels[0].video_url;
+            const menuVideo = getMenuVideo(item);
 
             return (
               <div 
                 key={item.id} 
-                className={`relative group aspect-[4/5] bg-slate-900 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all cursor-pointer ${!isAvailable ? 'opacity-60 grayscale-[50%]' : ''}`}
-                onClick={() => setActiveVideoItem(item)}
+                className={`relative group aspect-[4/5] bg-slate-900 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all ${menuVideo ? 'cursor-pointer' : ''} ${!isAvailable ? 'opacity-60 grayscale-[50%]' : ''}`}
+                onClick={menuVideo ? () => setPreviewVideoUrl(menuVideo.video_url) : undefined}
               >
                 {/* Background Image or Video */}
-                {hasReel ? (
+                {menuVideo ? (
                   <AdaptiveVideo
-                    src={item.reels[0].video_url} 
-                    poster={item.image_url || undefined}
+                    src={menuVideo.video_url}
+                    poster={menuVideo.thumbnail_url || undefined}
                     className="w-full h-full object-cover opacity-80 group-hover:opacity-100 group-hover:scale-105 transition-all duration-700"
                     loop
                     muted
@@ -832,7 +829,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                     <div className="bg-white/90 backdrop-blur-md p-1 rounded-full shadow-md">
                       <div className={`w-2 h-2 rounded-full ${item.is_veg ? 'bg-green-500' : 'bg-red-500'}`}></div>
                     </div>
-                    {hasReel && (
+                    {menuVideo && (
                       <div 
                         className="bg-black/60 backdrop-blur-md p-1 rounded-full shadow-md flex items-center justify-center text-white"
                         title="Reel video available - tap to play"
@@ -1328,21 +1325,30 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                     {(existingReels.length > 0 || videoFiles.length > 0) ? (
                       <div className="flex gap-2 overflow-x-auto pb-1">
                         {/* Saved reels */}
-                        {existingReels.map((reel) => (
-                          <div key={reel.id} className="relative w-14 h-14 overflow-hidden border-2 border-green-400 bg-black flex-shrink-0 cursor-pointer" style={{borderRadius: '10px'}} onClick={() => setPreviewVideoUrl(reel.video_url)}>
-                            <AdaptiveVideo src={reel.video_url} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline />
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setDeletedReelIds(prev => [...prev, reel.id]);
-                                setExistingReels(prev => prev.filter(r => r.id !== reel.id));
-                              }}
-                              className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-red-500 transition-colors z-10"
-                            >
-                              <X size={10} />
-                            </button>
-                            <span className="absolute bottom-0.5 left-0.5 text-[9px] bg-green-500 text-white font-bold px-1 rounded">saved</span>
+                        {existingReels.map((reel, index) => (
+                          <div key={reel.id} className="flex w-24 shrink-0 flex-col gap-1">
+                            <div className="relative aspect-square overflow-hidden rounded-lg bg-black">
+                              <button
+                                type="button"
+                                aria-label={`Preview video ${index + 1}`}
+                                disabled={!reel.video_url?.trim()}
+                                onClick={() => setPreviewVideoUrl(reel.video_url)}
+                                className="absolute inset-0"
+                              >
+                                <AdaptiveVideo src={reel.video_url} poster={reel.thumbnail_url || undefined} className="h-full w-full object-cover opacity-80" muted playsInline />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Remove video ${index + 1}`}
+                                onClick={() => {
+                                  setDeletedReelIds(prev => [...prev, reel.id]);
+                                  setExistingReels(prev => prev.filter(r => r.id !== reel.id));
+                                }}
+                                className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-red-500"
+                              >
+                                <X size={12} />
+                              </button>
+                            </div>
                           </div>
                         ))}
                         {/* New reels */}
@@ -1397,10 +1403,6 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         </div>
       )}
 
-      {/* Video Player Modal */}
-      {activeVideoItem && (
-        <ReelPlayer item={activeVideoItem} onClose={() => setActiveVideoItem(null)} />
-      )}
       {/* Image Preview Overlay */}
       {previewImageUrl && (
         <div className="fixed inset-0 bg-black/90 z-[200] flex items-center justify-center p-4" onClick={() => setPreviewImageUrl(null)}>
@@ -1416,7 +1418,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         </div>
       )}
 
-      {/* Upload Preview Overlay */}
+      {/* Single-video preview */}
       {previewVideoUrl && (
         <div className="fixed inset-0 bg-black/90 z-[200] flex items-center justify-center p-4" onClick={() => setPreviewVideoUrl(null)}>
           <button className="absolute top-6 right-6 text-white/60 hover:text-white bg-white/10 p-2 rounded-full hover:bg-white/20 transition-colors">
