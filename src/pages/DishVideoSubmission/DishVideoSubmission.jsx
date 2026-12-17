@@ -1,3 +1,4 @@
+import { prepareClip, transferClip } from './clipUpload';
 import { useEffect, useRef, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { ArrowDown, ArrowUpRight, Check, ChevronDown, Clock3, Sparkles, Upload, Wallet, X } from 'lucide-react';
@@ -78,6 +79,7 @@ export default function DishVideoSubmission() {
   const [notice, setNotice] = useState(null);
   const showNotice = (message, type = 'error') => setNotice(message ? { message, type } : null);
   const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState({});
   const submittingRef = useRef(false);
   const fileRef = useRef(null);
   const successDialogRef = useRef(null);
@@ -90,6 +92,7 @@ export default function DishVideoSubmission() {
     scrollToSection(hash.slice(1));
   }, []);
   const addVideos = files => {
+    setProgress({});
     const all = Array.from(files || []);
     const videoFiles = all.filter(file => file.type.startsWith('video/'));
     const selected = videoFiles.filter(file => file.size > 0 && file.size <= MAX_DISH_VIDEO_BYTES);
@@ -104,6 +107,7 @@ export default function DishVideoSubmission() {
     }
   };
   const removeVideo = id => {
+    if (!submittingRef.current) setProgress({});
     setVideos(current => current.filter(video => video.id !== id));
   };
   const update = event => setForm(current => ({ ...current, [event.target.name]: event.target.value }));
@@ -117,36 +121,63 @@ export default function DishVideoSubmission() {
     const consent = event.currentTarget.elements.confirmOriginal.checked;
     submittingRef.current = true;
     setUploading(true);
-    let uploaded = 0;
-    try {
-      for (const item of videos) {
-        showNotice(`Uploading video ${uploaded + 1} of ${videos.length}…`, 'progress');
-        const response = await fetch('/api/dish-video', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            googlePlaceId: restaurant.id,
-            dish: form.dish.trim(),
-            mobile: form.mobile,
-            upi: form.upi,
-            size: item.file.size,
-            consent,
-          }),
-        });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result?.uploadUrl) {
-          throw new Error(result?.error || 'Could not start the upload. Please try again.');
+    setProgress({});
+    showNotice('');
+    let next = 0;
+    let failures = 0;
+    let preparation = Promise.resolve();
+    const processClips = async () => {
+      while (next < videos.length && !failures) {
+        const index = next++;
+        const item = videos[index];
+        const report = (message, percent) => {
+          setProgress(current => ({ ...current, [index]: { message, percent } }));
+        };
+        report('Uploading…', null);
+        let stage = 'Upload';
+        try {
+          // Limit encoder memory while the previous clip is in flight.
+          const pending = preparation.then(() => prepareClip(item.file));
+          preparation = pending.then(() => {}, () => {});
+          const file = await pending;
+          stage = 'Upload setup';
+          const response = await fetch('/api/dish-video', {
+            method: 'POST',
+            signal: AbortSignal.timeout(30000),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              googlePlaceId: restaurant.id,
+              dish: form.dish.trim(),
+              mobile: form.mobile,
+              upi: form.upi,
+              size: file.size,
+              consent,
+            }),
+          });
+          const result = await response.json().catch(() => null);
+          if (!response.ok || !result?.uploadUrl) {
+            throw new Error(result?.error || 'Could not start the upload.');
+          }
+          stage = 'Transfer';
+          await transferClip(file, result.uploadUrl, report);
+          report('Uploaded', 100);
+          removeVideo(item.id);
+        } catch (error) {
+          failures++;
+          const reason = error.name === 'TimeoutError' ? 'Connection timed out.'
+            : error instanceof TypeError ? 'Check your internet connection.' : error.message;
+          report(stage + ' failed. ' + reason, null);
         }
-        const transfer = await fetch(result.uploadUrl, { method: 'PUT', body: item.file });
-        if (!transfer.ok) throw new Error('The video failed to upload. Please try again.');
-        removeVideo(item.id);
-        uploaded += 1;
       }
-      showNotice('');
-      successDialogRef.current?.showModal();
-    } catch (error) {
-      const message = error instanceof TypeError ? 'Connection interrupted. Please try again.' : error.message;
-      showNotice(uploaded ? `${uploaded} uploaded. ${message}` : message);
+    };
+    try {
+      await Promise.all([processClips(), processClips()]);
+      if (failures) {
+        showNotice('Submit again to retry. Only pending clips will be sent.');
+      } else {
+        setProgress({});
+        successDialogRef.current?.showModal();
+      }
     } finally {
       submittingRef.current = false;
       setUploading(false);
@@ -162,22 +193,7 @@ export default function DishVideoSubmission() {
           <span className="dish-eyebrow"><span /> CREATE • UPLOAD • EARN</span>
           <h1>Film what you ordered.<br /><em>Earn ₹30.</em></h1>
           <p>Film one dish per submission. Show the sizzle, cheese pull, steam or crunch. Upload it raw or edited.</p>
-          <div className="dish-hero-actions">
-            <button type="button" className="dish-primary" onClick={() => scrollToSection('submit')}>
-              Upload your video <ArrowUpRight size={20} />
-            </button>
-            <button type="button" className="dish-sample-button" onClick={() => scrollToSection('guidelines')}>
-              See sample videos <ArrowDown size={14} aria-hidden="true" />
-            </button>
-            <div className="dish-delivery-note">
-              <p>Dining in or ordering delivery? Film your dish and upload it here.</p>
-              <div className="dish-delivery-apps">
-                <img src="/images/delivery-apps/zomato.png" alt="Zomato" width="64" height="64" />
-                <img src="/images/delivery-apps/swiggy.png" alt="Swiggy" width="64" height="64" />
-                <img src="/images/delivery-apps/toing.png" alt="Toing" width="64" height="64" />
-              </div>
-            </div>
-          </div>
+          <div className="dish-hero-actions"><button type="button" className="dish-primary" onClick={() => scrollToSection('submit')}>Upload your video <ArrowUpRight size={20} /></button><button type="button" className="dish-text-link" onClick={() => scrollToSection('guidelines')}>See sample videos <ArrowDown size={16} /></button></div>
           <div className="dish-hero-note"><Check size={16} /> If approved, get ₹30 via UPI within 24 hours of submitting.</div>
         </div>
         <div className="dish-hero-visual">
@@ -207,25 +223,27 @@ export default function DishVideoSubmission() {
           <form className="dish-form" onSubmit={handleSubmit}>
             <fieldset className="dish-form-fields" disabled={uploading}>
             <div className="dish-form-section"><div className="dish-step-heading"><h3>Add your videos</h3></div>
+              <input ref={fileRef} type="file" accept="video/*" multiple onChange={event => { addVideos(event.target.files); event.target.value = ''; }} hidden />
               <div className="dish-upload-zone">
-                <p><strong>One dish per submission.</strong> Add one or more clips of the same dish. Max 100 MB per clip.</p>
+                <div className="dish-clip-slot">
+                  <p hidden={videos.length > 0}><strong>One dish per submission.</strong> Add one or more clips of the same dish. Max 100 MB per clip.</p>
+                  {videos.length > 0 && (
+                    <ul className="dish-video-list" aria-label="Selected videos">
+                      {videos.map(item => (
+                        <li className="dish-video-chip" key={item.id}>
+                          <span title={item.file.name}>{item.file.name}</span>
+                          <button type="button" aria-label={`Remove ${item.file.name}`} onClick={() => removeVideo(item.id)}>
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 <button className="dish-primary" type="button" onClick={() => fileRef.current?.click()}>
-                  <Upload size={18} />{videos.length ? 'Add more videos' : 'Upload videos'}
+                  <Upload size={18} />{videos.length ? `Add more videos (${videos.length})` : 'Upload videos'}
                 </button>
               </div>
-              <input ref={fileRef} type="file" accept="video/*" multiple onChange={event => { addVideos(event.target.files); event.target.value = ''; }} hidden />
-              {videos.length > 0 && (
-                <ul className="dish-video-list" aria-label="Selected videos">
-                  {videos.map(item => (
-                    <li className="dish-video-chip" key={item.id}>
-                      <span title={item.file.name}>{item.file.name}</span>
-                      <button type="button" aria-label={`Remove ${item.file.name}`} onClick={() => removeVideo(item.id)}>
-                        <X size={14} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
             <div className="dish-form-section">
               <div className="dish-field">
@@ -241,13 +259,15 @@ export default function DishVideoSubmission() {
             </button>
             </fieldset>
             <div role="status" aria-atomic="true">
-              {uploading && notice?.type === 'progress' && (
-                <div className="dish-upload-progress">
-                  <strong>{notice.message}</strong>
-                  <div className="dish-upload-track" aria-hidden="true"><span /></div>
-                  <p>Keep this page open until you see the confirmation.</p>
+              {Object.entries(progress).map(([index, { message, percent }]) => (
+                <div key={index} className="dish-upload-progress">
+                  <strong>Clip {Number(index) + 1} · {message} {percent != null && percent + '%'}</strong>
+                  {percent != null && <div className="dish-upload-track" aria-hidden="true">
+                    <span style={{ width: percent + '%' }} />
+                  </div>}
                 </div>
-              )}
+              ))}
+              {uploading && <p>Keep this page open until you see the confirmation.</p>}
               {notice?.type === 'error' && <p className="dish-notice dish-notice-error">{notice.message}</p>}
             </div>
           </form>
@@ -270,8 +290,8 @@ export default function DishVideoSubmission() {
           <X size={20} aria-hidden="true" />
         </button>
         <span className="dish-success-icon"><Check size={24} aria-hidden="true" /></span>
-        <h2 id="dish-success-title">Upload complete</h2>
-        <p id="dish-success-message">You can close this page. We’ll reach out at the mobile number you provided once we’ve checked your submission.</p>
+        <h2 id="dish-success-title">Thanks for submitting!</h2>
+        <p id="dish-success-message">We’ll reach out at the mobile number you provided once we’ve checked your submission.</p>
         <button
           className="dish-primary dish-success-upload"
           type="button"
