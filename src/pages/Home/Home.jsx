@@ -11,7 +11,7 @@ import './Home.css';
 gsap.registerPlugin(ScrollTrigger);
 
 const galleryImages = [
-  { src: "/images/fuudr-gourmet-pizza-slice-order.webp", alt: "Fuudr gourmet pizza slice being ordered directly from local pizzeria", likes: "1.2k", comments: "84" },
+  { src: "/images/fuudr-gourmet-pizza-slice-order.webp", alt: "Fuudr gourmet pizza slice from a local pizzeria", likes: "1.2k", comments: "84" },
   { src: "/images/fuudr-brutal-burger-double-cheese.webp", alt: "Fuudr double cheeseburger with melting cheddar on a toasted bun", likes: "8.4k", comments: "120" },
   { src: "/images/fuudr-fresh-pasta-italian-dish.webp", alt: "Fuudr fresh homemade Italian pasta dish with rich tomato marinara sauce", likes: "2.1k", comments: "310" },
   { src: "/images/fuudr-chinese-momos-dumplings.webp", alt: "Fuudr steamed hot Chinese momos dumplings served in a bamboo basket", likes: "3.4k", comments: "67" },
@@ -168,22 +168,22 @@ export function Home() {
   return (
     <div className="slice-home">
       <Helmet>
-        <title>Fuudr | Watch Reels. Discover Food. Order Instantly.</title>
-        <meta name="description" content="Fuudr is the ultimate short-form food reel app. Watch video reels of dishes from restaurants near you and order instantly. Watch Reels. Discover Food. Order Instantly." />
+        <title>Fuudr | Discover Dishes in Jaipur</title>
+        <meta name="description" content="See dishes as they’re served at Jaipur cafés and restaurants. Watch short food videos and find your next spot." />
         <link rel="canonical" href="https://fuudr.com/" />
         
         {/* Open Graph / Facebook */}
         <meta property="og:type" content="website" />
         <meta property="og:url" content="https://fuudr.com/" />
-        <meta property="og:title" content="Fuudr | Watch Reels. Discover Food. Order Instantly." />
-        <meta property="og:description" content="Fuudr is the ultimate short-form food reel app. Watch video reels of dishes from restaurants near you and order instantly." />
+        <meta property="og:title" content="Fuudr | Discover Dishes in Jaipur" />
+        <meta property="og:description" content="See dishes as they’re served at Jaipur cafés and restaurants. Watch short food videos and find your next spot." />
         <meta property="og:image" content="https://fuudr.com/banner.png" />
         
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:url" content="https://fuudr.com/" />
-        <meta name="twitter:title" content="Fuudr | Watch Reels. Discover Food. Order Instantly." />
-        <meta name="twitter:description" content="Fuudr is the ultimate short-form food reel app. Watch video reels of dishes from restaurants near you and order instantly." />
+        <meta name="twitter:title" content="Fuudr | Discover Dishes in Jaipur" />
+        <meta name="twitter:description" content="See dishes as they’re served at Jaipur cafés and restaurants. Watch short food videos and find your next spot." />
         <meta name="twitter:image" content="https://fuudr.com/banner.png" />
         <meta name="twitter:site" content="@tryfuudr" />
 
@@ -209,7 +209,7 @@ export function Home() {
               "name": "What is Fuudr?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Fuudr is a short-form video food discovery and ordering platform where you can watch video reels of real dishes from local restaurants and order instantly."
+                "text": "Fuudr is a short-form video food discovery platform where you can watch video reels of real dishes from local cafés and restaurants and find where to try them."
               }
             },{
               "@type": "Question",
@@ -223,7 +223,7 @@ export function Home() {
               "name": "Is Fuudr free to use?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Yes, the Fuudr app is free to download and use for customers discovering and ordering food."
+                "text": "Yes, the Fuudr app is free to download and use for discovering dishes and local spots."
               }
             },{
               "@type": "Question",
@@ -248,11 +248,10 @@ export function Home() {
           <h1 className="hero-heading">
             <span className="hero-heading-line dark">WATCH REELS.</span>
             <span className="hero-heading-line light">DISCOVER FOOD.</span>
-            <span className="hero-heading-line dark">ORDER INSTANTLY.</span>
+            <span className="hero-heading-line dark">GO TRY IT.</span>
           </h1>
           <p className="hero-subtext">
-            Short videos of real dishes.<br />
-            Real cravings. Ordered in a tap.
+            See what actually comes on the plate. Watch short videos of dishes from Jaipur cafés and restaurants, then find the spot to try them.
           </p>
           <div className="hero-squiggle-wrapper">
             <svg width="120" height="12" viewBox="0 0 120 12" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -327,14 +326,14 @@ export function Home() {
 
         <div className="about-header" style={{textAlign: 'center', position: 'relative', zIndex: 10, maxWidth: '800px', margin: '0 auto', padding: '0 20px'}}>
           <h2 className="xl about-title" style={{ fontSize: 'clamp(32px, 5vw, 80px)', lineHeight: 1.1, color: '#3D2101', textShadow: '2px 2px 0 #fff', textTransform: 'none', marginBottom: '24px' }}>
-            Order From Reels
+            Find your next bite.
           </h2>
           <p className="about-text" style={{ color: '#331C11', fontSize: 'clamp(13px, 3.5vw, 22px)', lineHeight: '1.6', fontWeight: 600, marginBottom: '40px', padding: '0 5px' }}>
-            See real videos before you order, smart recommendations show you hidden gems near you. Order in a few taps and enjoy. Great food exists all around us, but most people never discover it through traditional apps.
+            Start with the dish, not the restaurant. See the portion, the sides, and where it’s served before you decide where to go.
           </p>
 
           <button className="brutal-btn" style={{ fontSize: '14px', padding: '6px 20px', borderRadius: '50px', margin: '0 auto', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: '#fff', border: '2px solid #000', boxShadow: '-3px 3px 0 #000', cursor: 'pointer' }}>
-            <span style={{ fontWeight: 800, color: '#000' }}>Order on -</span> 
+            <span style={{ fontWeight: 800, color: '#000' }}>Discover with</span> 
             <span style={{ color: '#E63946', fontFamily: 'var(--sans)', fontWeight: 800, fontSize: '16px' }}>fuudr</span>
           </button>
         </div>
@@ -361,7 +360,7 @@ export function Home() {
               </div>
               
               <div className="discovery-actions" style={{ position: 'absolute', bottom: '12px', left: '12px', right: '12px', display: 'flex', gap: '8px', zIndex: 5 }}>
-                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Add to Cart</button>
+                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Find this dish</button>
                 <button className="discovery-btn" style={{ flex: 1, background: '#fff', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Menu</button>
               </div>
             </div>
@@ -376,7 +375,7 @@ export function Home() {
       <section className="slice-testimonials" style={{ position: 'relative', minHeight: '900px', background: 'var(--bg-light)', overflow: 'hidden', padding: '100px 0' }}>
         <div style={{ textAlign: 'center', position: 'relative', zIndex: 10, marginBottom: '60px' }}>
           <h2 className="xl" style={{ fontSize: 'clamp(32px, 5vw, 80px)', lineHeight: 1.1, color: '#3D2101', textShadow: '2px 2px 0 #fff', textTransform: 'none' }}>
-            Why people use<br/>fuudr?
+            Know what you’re getting.
           </h2>
         </div>
 
@@ -392,14 +391,14 @@ export function Home() {
           {/* Yellow Note */}
           <div className="sticky-note yellow" style={{ top: '5%', left: '10%', transform: 'rotate(-3deg)', zIndex: 3 }}>
             <div className="pin red" style={{ top: '15px', left: '15px' }}></div>
-            <p>Seeing real videos of the food makes deciding what to eat 10x easier.</p>
+            <p>See the portion before you go.</p>
             <div className="sticky-author">@tryfuudr</div>
           </div>
 
           {/* Pink Note */}
           <div className="sticky-note pink" style={{ bottom: '10%', left: '15%', transform: 'rotate(2deg)', zIndex: 4 }}>
             <div className="tape" style={{ top: '-15px', left: '50%', width: '100px', height: '30px', transform: 'translateX(-50%) rotate(-2deg)', background: '#E2D9B8' }}></div>
-            <p>Scrolling through aesthetic videos and ordering in just 3 taps is the ultimate flex.</p>
+            <p>Pick a dish first, then find the café.</p>
             <div className="sticky-author">@tryfuudr</div>
           </div>
 
@@ -419,14 +418,14 @@ export function Home() {
           {/* Blue Note */}
           <div className="sticky-note blue" style={{ bottom: '15%', right: '35%', transform: 'rotate(-2deg)', zIndex: 5 }}>
             <div className="pin blue" style={{ top: '10px', left: '50%', transform: 'translateX(-50%)' }}></div>
-            <p>Trust what you see. No fake photos, just honest food and real recommendations from the community.</p>
+            <p>Know what comes with the dish.</p>
             <div className="sticky-author">@tryfuudr</div>
           </div>
 
           {/* Green Note */}
           <div className="sticky-note green" style={{ top: '10%', right: '12%', transform: 'rotate(4deg)', zIndex: 3 }}>
             <div className="tape" style={{ top: '-10px', right: '-10px', width: '90px', height: '25px', transform: 'rotate(15deg)', background: '#F4CFDF' }}></div>
-            <p>Find those amazing hidden restaurants nearby that never show up on regular delivery apps.</p>
+            <p>Find a new spot close to you.</p>
             <div className="sticky-author">@tryfuudr</div>
           </div>
 
@@ -446,12 +445,12 @@ export function Home() {
           </div>
           <div className="home-dish-video-copy">
             <h2 className="xl" id="home-dish-video-title">Your next bite is worth filming.</h2>
-            <p>Ordered something good? Film a quick video of the dish at your table and share it with Fuudr.</p>
+            <p>Found something worth trying in Jaipur? Share a 15–30 second video of the dish and tell us where you found it.</p>
             <p className="home-dish-video-reward">
               <strong>₹30 via UPI</strong>
               <span>If approved, get paid within 24 hours of submitting.</span>
             </p>
-            <Link to="/dish-video" className="partner-link-btn primary">Create</Link>
+            <Link to="/dish-video" className="partner-link-btn primary">Submit a dish video</Link>
           </div>
           <div className="home-dish-video-photos home-dish-video-photos-right" aria-hidden="true">
             <img src="/images/cheezeburstpizza-poster.jpg" alt="" loading="lazy" decoding="async" />
@@ -464,17 +463,17 @@ export function Home() {
         {/* BACKGROUND COLLAGE */}
         <div className="bg-collage">
           <img src="/images/fuudr-brand-pizza-base-collage.webp" loading="lazy" decoding="async" style={{ position: 'absolute', top: '-10%', left: '-10%', width: '45vw', height: '60%', objectFit: 'cover', transform: 'rotate(-5deg)', border: '12px solid #3b2207' }} alt="Freshly baked hot brick oven cheese pizza on Fuudr waitlist background" />
-          <img src="/images/fuudr-restaurant-kitchen-chef-counter.webp" loading="lazy" decoding="async" style={{ position: 'absolute', top: '-5%', right: '-10%', width: '50vw', height: '55%', objectFit: 'cover', transform: 'rotate(4deg)', border: '12px solid #3b2207' }} alt="Busy restaurant kitchen cooking counter with chefs preparing direct food orders" />
+          <img src="/images/fuudr-restaurant-kitchen-chef-counter.webp" loading="lazy" decoding="async" style={{ position: 'absolute', top: '-5%', right: '-10%', width: '50vw', height: '55%', objectFit: 'cover', transform: 'rotate(4deg)', border: '12px solid #3b2207' }} alt="Busy restaurant kitchen cooking counter with chefs preparing dishes" />
           <img src="/images/fuudr-italian-spaghetti-cooking-collage.webp" loading="lazy" decoding="async" style={{ position: 'absolute', bottom: '-10%', left: '-5%', width: '40vw', height: '60%', objectFit: 'cover', transform: 'rotate(6deg)', border: '12px solid #3b2207' }} alt="Hot serving of traditional Italian spaghetti pasta with basil garnish" />
           <img src="/images/fuudr-healthy-food-spread-collage.webp" loading="lazy" decoding="async" style={{ position: 'absolute', bottom: '-15%', right: '-5%', width: '55vw', height: '65%', objectFit: 'cover', transform: 'rotate(-4deg)', border: '12px solid #3b2207' }} alt="Organic fresh salad and food spread items highlighting local restaurant menus" />
         </div>
 
-        <h2 className="xl partner-cta-heading">Grow Your Business</h2>
+        <h2 className="xl partner-cta-heading">Let people discover your signature dish.</h2>
 
         <div className="reservation-card partner-card">
           <h3 className="partner-card-title">Are you a Restaurant Owner?</h3>
           <p className="partner-card-desc">
-            Join the Fuudr Partner Program. Upload food reels, manage your menu, track operating hours, and start receiving direct orders from hungry local customers.
+            Show what you serve through short dish videos. Help nearby diners find your café or restaurant when they’re deciding where to eat.
           </p>
           <div className="partner-btn-container">
             <a 
@@ -527,7 +526,7 @@ export function Home() {
                 </div>
               </div>
               <div className="discovery-actions" style={{ position: 'absolute', bottom: '12px', left: '12px', right: '12px', display: 'flex', gap: '8px', zIndex: 5 }}>
-                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Add to Cart</button>
+                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Find this dish</button>
                 <button className="discovery-btn" style={{ flex: 1, background: '#fff', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Menu</button>
               </div>
             </div>
@@ -550,7 +549,7 @@ export function Home() {
                 </div>
               </div>
               <div className="discovery-actions" style={{ position: 'absolute', bottom: '12px', left: '12px', right: '12px', display: 'flex', gap: '8px', zIndex: 5 }}>
-                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Add to Cart</button>
+                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Find this dish</button>
                 <button className="discovery-btn" style={{ flex: 1, background: '#fff', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Menu</button>
               </div>
             </div>
@@ -585,7 +584,7 @@ export function Home() {
                 </div>
               </div>
               <div className="discovery-actions" style={{ position: 'absolute', bottom: '12px', left: '12px', right: '12px', display: 'flex', gap: '8px', zIndex: 5 }}>
-                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Add to Cart</button>
+                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Find this dish</button>
                 <button className="discovery-btn" style={{ flex: 1, background: '#fff', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Menu</button>
               </div>
             </div>
@@ -608,7 +607,7 @@ export function Home() {
                 </div>
               </div>
               <div className="discovery-actions" style={{ position: 'absolute', bottom: '12px', left: '12px', right: '12px', display: 'flex', gap: '8px', zIndex: 5 }}>
-                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Add to Cart</button>
+                <button className="discovery-btn" style={{ flex: 1, background: '#FCA311', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Find this dish</button>
                 <button className="discovery-btn" style={{ flex: 1, background: '#fff', color: '#000', border: '2px solid #000', padding: '6px 0', fontSize: '13px', fontWeight: 'bold', borderRadius: '8px', cursor: 'pointer', boxShadow: '2px 2px 0 #000', fontFamily: 'var(--sans)' }}>Menu</button>
               </div>
             </div>
@@ -626,7 +625,7 @@ export function Home() {
         <div className="marquee-track" style={{ display: 'inline-flex', alignItems: 'center', animation: 'footerMarquee 45s linear infinite', width: 'max-content' }}>
           {[...Array(16)].map((_, i) => (
             <div key={i} className="xl footer-marquee-text" style={{ color: '#cccccc', margin: 0, padding: '0 20px' }}>
-              Order - <span style={{ color: '#FCA311' }}>fuudr</span>
+              Discover with <span style={{ color: '#FCA311' }}>fuudr</span>
             </div>
           ))}
         </div>
