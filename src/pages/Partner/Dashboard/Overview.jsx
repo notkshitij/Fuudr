@@ -1,3 +1,4 @@
+import { showMenuStock } from '../../../menuFeatures';
 import React, { useEffect, useState } from 'react';
 import { 
   UtensilsCrossed, 
@@ -115,8 +116,8 @@ const Overview = ({ user }) => {
     { 
       title: 'Dishes', 
       value: stats.menuItems, 
-      subtext: stats.outOfStockCount > 0 ? `${stats.outOfStockCount} out of stock` : 'All in stock',
-      isWarning: stats.outOfStockCount > 0,
+      subtext: showMenuStock ? (stats.outOfStockCount > 0 ? `${stats.outOfStockCount} out of stock` : 'All in stock') : 'Menu items',
+      isWarning: showMenuStock && stats.outOfStockCount > 0,
       icon: UtensilsCrossed, 
       color: 'text-orange-500', 
       bg: 'bg-orange-500/10',
@@ -157,7 +158,7 @@ const Overview = ({ user }) => {
   const quickActions = [
     {
       title: 'Manage Menu',
-      subtitle: 'Dishes & live stock',
+      subtitle: 'Dishes & pricing',
       icon: UtensilsCrossed,
       color: 'text-orange-500',
       bg: 'bg-orange-50',
@@ -284,7 +285,7 @@ const Overview = ({ user }) => {
       )}
 
       {/* Stock Alert Banner (Dynamic) */}
-      {stats.outOfStockCount > 0 && (
+      {showMenuStock && stats.outOfStockCount > 0 && (
         <div className="mb-4 sm:mb-5 bg-amber-50 border border-amber-300/60 rounded-2xl p-3.5 shadow-sm">
           <div className="flex items-start gap-3">
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-100 flex items-center justify-center shrink-0 text-amber-600 mt-0.5">
@@ -426,14 +427,16 @@ const Overview = ({ user }) => {
                     )}
 
                     {/* Stock pill badge */}
-                    <div className="absolute top-2 left-2">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-sm ${
-                        inStock ? 'bg-emerald-500/90 text-white' : 'bg-rose-600/90 text-white'
-                      }`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${inStock ? 'bg-white' : 'bg-rose-200 animate-pulse'}`} />
-                        {inStock ? 'In Stock' : 'Out'}
-                      </span>
-                    </div>
+                    {showMenuStock && (
+                      <div className="absolute top-2 left-2">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold backdrop-blur-md shadow-sm ${
+                          inStock ? 'bg-emerald-500/90 text-white' : 'bg-rose-600/90 text-white'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${inStock ? 'bg-white' : 'bg-rose-200 animate-pulse'}`} />
+                          {inStock ? 'In Stock' : 'Out'}
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Info */}
