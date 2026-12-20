@@ -47,7 +47,24 @@ function getMenuVideo(item) {
   return reels.reduce((first, reel) => !first || compareReelDates(reel, first) > 0 ? reel : first, null);
 }
 
-const MenuManager = ({ user, adminRestaurantId }) => {
+const dishLinks = [
+  { field: 'swiggy_url', platform: 'Swiggy', domains: ['swiggy.com', 'swig.gy'] },
+  { field: 'zomato_url', platform: 'Zomato', domains: ['zomato.com', 'zoma.to'] },
+];
+
+function isDishLink(value, domains) {
+  try {
+    const url = new URL(value);
+    return /^https?:\/\//i.test(value) && !/\s/.test(value)
+      && !url.username && !url.password
+      && domains.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))
+      && (url.pathname !== '/' || Boolean(url.search));
+  } catch {
+    return false;
+  }
+}
+
+const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
   const navigate = useNavigate();
   const [menuItems, setMenuItems] = useState([]);
   const [menuView, setMenuView] = useState(adminRestaurantId ? 'all' : 'menu');
@@ -74,6 +91,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [formData, setFormData] = useState({
+    swiggy_url: '',
+    zomato_url: '',
     name: '',
     description: '',
     price: '',
@@ -221,7 +240,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
     setIsModalOpen(true);
   };
 
@@ -237,6 +256,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       setAddonSearchTerm('');
       setFormData({
         name: item.name,
+        swiggy_url: item.swiggy_url ?? '',
+        zomato_url: item.zomato_url ?? '',
         description: item.description || '',
         price: item.price,
         category_name: item.category_name,
@@ -248,7 +269,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       // Fetch linked addons and saved reels in parallel
       const [addonsRes, reelsRes] = await Promise.all([
         supabase.from('menu_item_addons').select('addon_id').eq('menu_item_id', item.id),
-        supabase.from('reels').select('id, video_url, video_provider, provider_video_id, thumbnail_url').eq('menu_item_id', item.id)
+        showDishUploads ? supabase.from('reels').select('id, video_url, video_provider, provider_video_id, thumbnail_url').eq('menu_item_id', item.id) : null
       ]);
 
       if (addonsRes.data && addonsRes.data.length > 0) {
@@ -259,7 +280,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         setSelectedAddonIds([]);
       }
 
-      setExistingReels(reelsRes.data ?? item.reels ?? []);
+      setExistingReels(reelsRes?.data ?? item.reels ?? []);
       setIsModalOpen(true);
     } catch (err) {
       console.error("Error opening edit modal:", err);
@@ -281,7 +302,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
   };
 
   const toggleAddonSelection = (addonId) => {
@@ -372,9 +393,25 @@ const MenuManager = ({ user, adminRestaurantId }) => {
 
     const isAddMode = !editItem;
 
-    // In add mode both are mandatory
-    if (isAddMode && !imageFile) { setErrorMsg("Dish photo is required."); return; }
-    if (isAddMode && videoFiles.length === 0) { setErrorMsg("At least one dish reel is required."); return; }
+    const links = {
+      swiggy_url: formData.swiggy_url.trim() || null,
+      zomato_url: formData.zomato_url.trim() || null,
+    };
+    for (const { field, platform, domains } of dishLinks) {
+      // Allow legacy dishes to keep a missing link, but never clear a saved link.
+      if (!links[field] && !isAddMode && !editItem[field]) continue;
+      if (!links[field] || !isDishLink(links[field], domains)) {
+        const input = e.currentTarget.elements.namedItem(field);
+        input.setCustomValidity(`Paste the ${platform} share link for this dish.`);
+        input.reportValidity();
+        return;
+      }
+    }
+
+    if (showDishUploads && isAddMode) {
+      if (!imageFile) { setErrorMsg("Dish photo is required."); return; }
+      if (videoFiles.length === 0) { setErrorMsg("At least one dish reel is required."); return; }
+    }
 
     setIsSubmitting(true);
     setUploadProgress(0);
@@ -388,10 +425,10 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       const selectedCategory = categories.find(c => c.name === formData.category_name);
       const categoryId = selectedCategory ? selectedCategory.id : null;
 
-      const imageUrl = imageFile
+      const imageUrl = showDishUploads && imageFile
         ? await uploadToCloudinary(imageFile, 'image')
         : editItem?.image_url || null;
-      for (let index = 0; index < videoFiles.length; index += 1) {
+      for (let index = 0; showDishUploads && index < videoFiles.length; index += 1) {
         const updateProgress = (stage, progress) => {
           const stageOffset = stage === 'uploading' ? 0 : 80;
           const stageWeight = stage === 'uploading' ? 80 : 20;
@@ -418,7 +455,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
           is_in_stock: formData.is_in_stock !== false,
-          image_url: imageUrl,
+          ...links,
+          ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
 
@@ -440,17 +478,19 @@ const MenuManager = ({ user, adminRestaurantId }) => {
 
         if (menuError) throw menuError;
 
-        // Insert all reels — dish data lives on menu_items now,
-        // so reels only store the link + video.
-        const { error: reelsInsertError } = await supabase.from('reels').insert(newVideos.map(video => ({
-          partner_id: user.id,
-          menu_item_id: menuItem.id,
-          video_url: video.url,
-          video_provider: video.provider,
-          provider_video_id: video.providerVideoId,
-          thumbnail_url: video.thumbnailUrl,
-        })));
-        if (reelsInsertError) throw reelsInsertError;
+        if (newVideos.length > 0) {
+          // Insert all reels — dish data lives on menu_items now,
+          // so reels only store the link + video.
+          const { error: reelsInsertError } = await supabase.from('reels').insert(newVideos.map(video => ({
+            partner_id: user.id,
+            menu_item_id: menuItem.id,
+            video_url: video.url,
+            video_provider: video.provider,
+            provider_video_id: video.providerVideoId,
+            thumbnail_url: video.thumbnailUrl,
+          })));
+          if (reelsInsertError) throw reelsInsertError;
+        }
         videosPersisted = true;
 
         // Link selected accompaniments
@@ -477,7 +517,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
           is_in_stock: formData.is_in_stock !== false,
-          image_url: imageUrl,
+          ...links,
+          ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
 
@@ -498,7 +539,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         if (updateError) throw updateError;
 
         // Delete removed reels
-        if (deletedReelIds.length > 0) {
+        if (showDishUploads && deletedReelIds.length > 0) {
           const { data: removedReels, error: removedReelsError } = await supabase
             .from('reels')
             .select('video_provider, provider_video_id')
@@ -543,21 +584,29 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       }
 
       fetchMenu();
+      // Dishes without reels are visible in Menu, not the video gallery.
+      if (isAddMode) {
+        setMenuView('menu');
+        setSelectedCategory(null);
+        setSelectedDishId(null);
+      }
       setUploadProgress(100);
       setUploadStage('saving');
 
       if (isAddMore) {
         // Keep modal open, clear name/desc/price/files, keep category & veg
-        setFormData(prev => ({ ...prev, name: '', description: '', price: '' }));
+        setFormData(prev => ({ ...prev, swiggy_url: '', zomato_url: '', name: '', description: '', price: '' }));
         setImageFile(null);
         setVideoFiles([]);
         setSuccessMsg(`Successfully added! You can add another dish in ${formData.category_name}.`);
         
-        // Reset file inputs manually
-        const imageInput = document.getElementById('dishImage');
-        if (imageInput) imageInput.value = '';
-        const videoInput = document.getElementById('dishVideo');
-        if (videoInput) videoInput.value = '';
+        if (showDishUploads) {
+          // Reset file inputs manually
+          const imageInput = document.getElementById('dishImage');
+          if (imageInput) imageInput.value = '';
+          const videoInput = document.getElementById('dishVideo');
+          if (videoInput) videoInput.value = '';
+        }
       } else {
         resetModal();
       }
@@ -978,7 +1027,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                   {editItem ? 'Edit Dish' : 'Add New Dish'}
                 </h2>
                 <p className="text-slate-400 text-xs">
-                  {editItem ? 'Update dish details and accompaniments.' : 'All fields are required.'}
+                  {editItem ? 'Update dish details and accompaniments.' : 'Add the dish details and both dish links.'}
                 </p>
               </div>
               <button 
@@ -1262,119 +1311,147 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                   )}
                 </div>
 
-                {/* Photo + Reel */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-2 text-slate-700">
-                      Dish Photo {!editItem && <span className="text-red-400">*</span>}
-                      {editItem && <span className="text-slate-400 font-normal"> (replace)</span>}
-                    </label>
-                    <input type="file" id="dishImage" accept="image/*" onChange={handleImageChange} className="hidden" />
-                    {imageFile ? (
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="relative w-14 h-14 overflow-hidden border-2 border-orange-300 bg-black flex-shrink-0 cursor-pointer"
-                          style={{borderRadius: '10px'}}
-                          onClick={() => setPreviewImageUrl(URL.createObjectURL(imageFile))}
-                        >
-                          <img src={URL.createObjectURL(imageFile)} alt="preview" className="absolute inset-0 w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-slate-700 line-clamp-1">{imageFile.name}</p>
-                          <label htmlFor="dishImage" className="text-xs text-orange-500 cursor-pointer hover:underline">Tap to change</label>
-                        </div>
-                      </div>
-                    ) : editItem?.image_url ? (
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="relative w-14 h-14 overflow-hidden border-2 border-green-300 flex-shrink-0 cursor-pointer"
-                          style={{borderRadius: '10px'}}
-                          onClick={() => setPreviewImageUrl(editItem.image_url)}
-                        >
-                          <img src={editItem.image_url} alt="existing" className="absolute inset-0 w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-green-700">Photo exists</p>
-                          <label htmlFor="dishImage" className="text-xs text-green-500 cursor-pointer hover:underline">Tap to replace</label>
-                        </div>
-                      </div>
-                    ) : (
-                      <label htmlFor="dishImage" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-orange-50 hover:border-orange-400 transition-colors">
-                        <ImageIcon className="text-slate-400 mb-1" size={22} />
-                        <span className="text-sm font-semibold text-slate-500">Upload Photo</span>
-                        <p className="text-xs text-slate-400 mt-0.5">JPG / PNG, Max 5MB</p>
+                <fieldset className="space-y-3">
+                  <legend className="text-sm font-semibold text-slate-800">Dish links</legend>
+                  <p id="dish-link-help" className="text-xs text-slate-500">
+                    Paste the share link for this specific dish, not the restaurant homepage.
+                    {!editItem && ' Both links are required.'}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {dishLinks.map(({ field, platform }) => (
+                      <label key={field} className="block text-sm font-medium text-slate-700">
+                        {platform} dish link {(!editItem || editItem[field]) && <span className="text-red-400">*</span>}
+                        <input
+                          type="url"
+                          name={field}
+                          required={!editItem || Boolean(editItem[field])}
+                          onInput={event => event.currentTarget.setCustomValidity('')}
+                          value={formData[field]}
+                          onChange={handleInputChange}
+                          aria-describedby="dish-link-help"
+                          placeholder={`Paste ${platform} dish URL`}
+                          className="mt-2 block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-normal focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-100"
+                        />
                       </label>
-                    )}
+                    ))}
                   </div>
+                </fieldset>
 
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="block text-sm font-medium text-slate-700">
-                        Dish Reel {!editItem && <span className="text-red-400">*</span>}
-                        {editItem && <span className="text-slate-400 font-normal"> (add more)</span>}
+                {/* Photo + Reel */}
+                {showDishUploads && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-2 text-slate-700">
+                        Dish Photo {!editItem && <span className="text-red-400">*</span>}
+                        {editItem && <span className="text-slate-400 font-normal"> (replace)</span>}
                       </label>
-                      {(existingReels.length > 0 || videoFiles.length > 0) && (
-                        <label htmlFor="dishVideo" className="cursor-pointer p-1 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors">
-                          <Plus size={14} className="text-blue-500" />
+                      <input type="file" id="dishImage" accept="image/*" onChange={handleImageChange} className="hidden" />
+                      {imageFile ? (
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="relative w-14 h-14 overflow-hidden border-2 border-orange-300 bg-black flex-shrink-0 cursor-pointer"
+                            style={{borderRadius: '10px'}}
+                            onClick={() => setPreviewImageUrl(URL.createObjectURL(imageFile))}
+                          >
+                            <img src={URL.createObjectURL(imageFile)} alt="preview" className="absolute inset-0 w-full h-full object-cover" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-slate-700 line-clamp-1">{imageFile.name}</p>
+                            <label htmlFor="dishImage" className="text-xs text-orange-500 cursor-pointer hover:underline">Tap to change</label>
+                          </div>
+                        </div>
+                      ) : editItem?.image_url ? (
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="relative w-14 h-14 overflow-hidden border-2 border-green-300 flex-shrink-0 cursor-pointer"
+                            style={{borderRadius: '10px'}}
+                            onClick={() => setPreviewImageUrl(editItem.image_url)}
+                          >
+                            <img src={editItem.image_url} alt="existing" className="absolute inset-0 w-full h-full object-cover" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-green-700">Photo exists</p>
+                            <label htmlFor="dishImage" className="text-xs text-green-500 cursor-pointer hover:underline">Tap to replace</label>
+                          </div>
+                        </div>
+                      ) : (
+                        <label htmlFor="dishImage" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-orange-50 hover:border-orange-400 transition-colors">
+                          <ImageIcon className="text-slate-400 mb-1" size={22} />
+                          <span className="text-sm font-semibold text-slate-500">Upload Photo</span>
+                          <p className="text-xs text-slate-400 mt-0.5">JPG / PNG, Max 5MB</p>
                         </label>
                       )}
                     </div>
 
-                    <input type="file" id="dishVideo" accept="video/mp4,video/quicktime" multiple onChange={handleVideoChange} className="hidden" />
-
-                    {(existingReels.length > 0 || videoFiles.length > 0) ? (
-                      <div className="flex gap-2 overflow-x-auto pb-1">
-                        {/* Saved reels */}
-                        {existingReels.map((reel, index) => (
-                          <div key={reel.id} className="flex w-24 shrink-0 flex-col gap-1">
-                            <div className="relative aspect-square overflow-hidden rounded-lg bg-black">
-                              <button
-                                type="button"
-                                aria-label={`Preview video ${index + 1}`}
-                                disabled={!reel.video_url?.trim()}
-                                onClick={() => setPreviewVideoUrl(reel.video_url)}
-                                className="absolute inset-0"
-                              >
-                                <AdaptiveVideo src={reel.video_url} poster={reel.thumbnail_url || undefined} className="h-full w-full object-cover opacity-80" muted playsInline />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Remove video ${index + 1}`}
-                                onClick={() => {
-                                  setDeletedReelIds(prev => [...prev, reel.id]);
-                                  setExistingReels(prev => prev.filter(r => r.id !== reel.id));
-                                }}
-                                className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-red-500"
-                              >
-                                <X size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                        {/* New reels */}
-                        {videoFiles.map((file, idx) => (
-                          <div key={idx} className="relative w-14 h-14 overflow-hidden border-2 border-blue-300 bg-black flex-shrink-0 cursor-pointer" style={{borderRadius: '10px'}} onClick={() => setPreviewVideoUrl(URL.createObjectURL(file))}>
-                            <video src={URL.createObjectURL(file)} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline />
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); removeVideoFile(idx); }}
-                              className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-red-500 transition-colors z-10"
-                            >
-                              <X size={10} />
-                            </button>
-                            <span className="absolute bottom-0.5 left-0.5 text-[9px] bg-blue-500 text-white font-bold px-1 rounded">new</span>
-                          </div>
-                        ))}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="block text-sm font-medium text-slate-700">
+                          Dish Reel {!editItem && <span className="text-red-400">*</span>}
+                          {editItem && <span className="text-slate-400 font-normal"> (add more)</span>}
+                        </label>
+                        {(existingReels.length > 0 || videoFiles.length > 0) && (
+                          <label htmlFor="dishVideo" className="cursor-pointer p-1 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors">
+                            <Plus size={14} className="text-blue-500" />
+                          </label>
+                        )}
                       </div>
-                    ) : (
-                      <label htmlFor="dishVideo" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-blue-50 hover:border-blue-400 transition-colors">
-                        <Video className="text-slate-400 mb-1" size={22} />
-                        <span className="text-sm font-semibold text-slate-500">Upload Reel</span>
-                        <p className="text-xs text-slate-400 mt-0.5">MP4 / MOV, Max 50MB each</p>
-                      </label>
-                    )}
+
+                      <input type="file" id="dishVideo" accept="video/mp4,video/quicktime" multiple onChange={handleVideoChange} className="hidden" />
+
+                      {(existingReels.length > 0 || videoFiles.length > 0) ? (
+                        <div className="flex gap-2 overflow-x-auto pb-1">
+                          {/* Saved reels */}
+                          {existingReels.map((reel, index) => (
+                            <div key={reel.id} className="flex w-24 shrink-0 flex-col gap-1">
+                              <div className="relative aspect-square overflow-hidden rounded-lg bg-black">
+                                <button
+                                  type="button"
+                                  aria-label={`Preview video ${index + 1}`}
+                                  disabled={!reel.video_url?.trim()}
+                                  onClick={() => setPreviewVideoUrl(reel.video_url)}
+                                  className="absolute inset-0"
+                                >
+                                  <AdaptiveVideo src={reel.video_url} poster={reel.thumbnail_url || undefined} className="h-full w-full object-cover opacity-80" muted playsInline />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove video ${index + 1}`}
+                                  onClick={() => {
+                                    setDeletedReelIds(prev => [...prev, reel.id]);
+                                    setExistingReels(prev => prev.filter(r => r.id !== reel.id));
+                                  }}
+                                  className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-red-500"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                          {/* New reels */}
+                          {videoFiles.map((file, idx) => (
+                            <div key={idx} className="relative w-14 h-14 overflow-hidden border-2 border-blue-300 bg-black flex-shrink-0 cursor-pointer" style={{borderRadius: '10px'}} onClick={() => setPreviewVideoUrl(URL.createObjectURL(file))}>
+                              <video src={URL.createObjectURL(file)} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline />
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); removeVideoFile(idx); }}
+                                className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-red-500 transition-colors z-10"
+                              >
+                                <X size={10} />
+                              </button>
+                              <span className="absolute bottom-0.5 left-0.5 text-[9px] bg-blue-500 text-white font-bold px-1 rounded">new</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <label htmlFor="dishVideo" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-blue-50 hover:border-blue-400 transition-colors">
+                          <Video className="text-slate-400 mb-1" size={22} />
+                          <span className="text-sm font-semibold text-slate-500">Upload Reel</span>
+                          <p className="text-xs text-slate-400 mt-0.5">MP4 / MOV, Max 50MB each</p>
+                        </label>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Modal Fixed Footer */}
