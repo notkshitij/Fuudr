@@ -1,3 +1,4 @@
+import { showMenuStock } from '../../menuFeatures';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -227,9 +228,11 @@ export default function RestaurantDetails() {
           </span>
           <p className="mt-2 text-2xl font-black text-slate-900">{kpis.totalItems}</p>
           <p className="text-xs font-bold text-slate-600">Menu Items</p>
-          <p className={`mt-1 text-[11px] font-medium ${kpis.outOfStock > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
-            {kpis.inStock} in stock · {kpis.outOfStock} out
-          </p>
+          {showMenuStock && (
+            <p className={`mt-1 text-[11px] font-medium ${kpis.outOfStock > 0 ? 'text-amber-600' : 'text-slate-400'}`}>
+              {kpis.inStock} in stock · {kpis.outOfStock} out
+            </p>
+          )}
         </Link>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

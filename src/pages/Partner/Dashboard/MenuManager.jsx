@@ -1,6 +1,8 @@
+import { showLinkedAddons, showMenuStock } from '../../../menuFeatures';
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
+  ChevronDown,
   Plus, 
   Image as ImageIcon, 
   X, 
@@ -47,7 +49,24 @@ function getMenuVideo(item) {
   return reels.reduce((first, reel) => !first || compareReelDates(reel, first) > 0 ? reel : first, null);
 }
 
-const MenuManager = ({ user, adminRestaurantId }) => {
+const dishLinks = [
+  { field: 'swiggy_url', platform: 'Swiggy', domains: ['swiggy.com', 'swig.gy'] },
+  { field: 'zomato_url', platform: 'Zomato', domains: ['zomato.com', 'zoma.to'] },
+];
+
+function isDishLink(value, domains) {
+  try {
+    const url = new URL(value);
+    return /^https?:\/\//i.test(value) && !/\s/.test(value)
+      && !url.username && !url.password
+      && domains.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))
+      && (url.pathname !== '/' || Boolean(url.search));
+  } catch {
+    return false;
+  }
+}
+
+const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
   const navigate = useNavigate();
   const [menuItems, setMenuItems] = useState([]);
   const [menuView, setMenuView] = useState(adminRestaurantId ? 'all' : 'menu');
@@ -74,6 +93,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [formData, setFormData] = useState({
+    swiggy_url: '',
+    zomato_url: '',
     name: '',
     description: '',
     price: '',
@@ -221,7 +242,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
     setIsModalOpen(true);
   };
 
@@ -237,6 +258,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       setAddonSearchTerm('');
       setFormData({
         name: item.name,
+        swiggy_url: item.swiggy_url ?? '',
+        zomato_url: item.zomato_url ?? '',
         description: item.description || '',
         price: item.price,
         category_name: item.category_name,
@@ -248,7 +271,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       // Fetch linked addons and saved reels in parallel
       const [addonsRes, reelsRes] = await Promise.all([
         supabase.from('menu_item_addons').select('addon_id').eq('menu_item_id', item.id),
-        supabase.from('reels').select('id, video_url, video_provider, provider_video_id, thumbnail_url').eq('menu_item_id', item.id)
+        showDishUploads ? supabase.from('reels').select('id, video_url, video_provider, provider_video_id, thumbnail_url').eq('menu_item_id', item.id) : null
       ]);
 
       if (addonsRes.data && addonsRes.data.length > 0) {
@@ -259,7 +282,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         setSelectedAddonIds([]);
       }
 
-      setExistingReels(reelsRes.data ?? item.reels ?? []);
+      setExistingReels(reelsRes?.data ?? item.reels ?? []);
       setIsModalOpen(true);
     } catch (err) {
       console.error("Error opening edit modal:", err);
@@ -281,7 +304,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
   };
 
   const toggleAddonSelection = (addonId) => {
@@ -372,9 +395,25 @@ const MenuManager = ({ user, adminRestaurantId }) => {
 
     const isAddMode = !editItem;
 
-    // In add mode both are mandatory
-    if (isAddMode && !imageFile) { setErrorMsg("Dish photo is required."); return; }
-    if (isAddMode && videoFiles.length === 0) { setErrorMsg("At least one dish reel is required."); return; }
+    const links = {
+      swiggy_url: formData.swiggy_url.trim() || null,
+      zomato_url: formData.zomato_url.trim() || null,
+    };
+    for (const { field, platform, domains } of dishLinks) {
+      // Allow legacy dishes to keep a missing link, but never clear a saved link.
+      if (!links[field] && !isAddMode && !editItem[field]) continue;
+      if (!links[field] || !isDishLink(links[field], domains)) {
+        const input = e.currentTarget.elements.namedItem(field);
+        input.setCustomValidity(`Paste the ${platform} share link for this dish.`);
+        input.reportValidity();
+        return;
+      }
+    }
+
+    if (showDishUploads && isAddMode) {
+      if (!imageFile) { setErrorMsg("Dish photo is required."); return; }
+      if (videoFiles.length === 0) { setErrorMsg("At least one dish reel is required."); return; }
+    }
 
     setIsSubmitting(true);
     setUploadProgress(0);
@@ -388,10 +427,10 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       const selectedCategory = categories.find(c => c.name === formData.category_name);
       const categoryId = selectedCategory ? selectedCategory.id : null;
 
-      const imageUrl = imageFile
+      const imageUrl = showDishUploads && imageFile
         ? await uploadToCloudinary(imageFile, 'image')
         : editItem?.image_url || null;
-      for (let index = 0; index < videoFiles.length; index += 1) {
+      for (let index = 0; showDishUploads && index < videoFiles.length; index += 1) {
         const updateProgress = (stage, progress) => {
           const stageOffset = stage === 'uploading' ? 0 : 80;
           const stageWeight = stage === 'uploading' ? 80 : 20;
@@ -418,7 +457,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
           is_in_stock: formData.is_in_stock !== false,
-          image_url: imageUrl,
+          ...links,
+          ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
 
@@ -440,21 +480,23 @@ const MenuManager = ({ user, adminRestaurantId }) => {
 
         if (menuError) throw menuError;
 
-        // Insert all reels — dish data lives on menu_items now,
-        // so reels only store the link + video.
-        const { error: reelsInsertError } = await supabase.from('reels').insert(newVideos.map(video => ({
-          partner_id: user.id,
-          menu_item_id: menuItem.id,
-          video_url: video.url,
-          video_provider: video.provider,
-          provider_video_id: video.providerVideoId,
-          thumbnail_url: video.thumbnailUrl,
-        })));
-        if (reelsInsertError) throw reelsInsertError;
+        if (newVideos.length > 0) {
+          // Insert all reels — dish data lives on menu_items now,
+          // so reels only store the link + video.
+          const { error: reelsInsertError } = await supabase.from('reels').insert(newVideos.map(video => ({
+            partner_id: user.id,
+            menu_item_id: menuItem.id,
+            video_url: video.url,
+            video_provider: video.provider,
+            provider_video_id: video.providerVideoId,
+            thumbnail_url: video.thumbnailUrl,
+          })));
+          if (reelsInsertError) throw reelsInsertError;
+        }
         videosPersisted = true;
 
         // Link selected accompaniments
-        if (selectedAddonIds.length > 0) {
+        if (showLinkedAddons && selectedAddonIds.length > 0) {
           try {
             await supabase.from('menu_item_addons').insert(
               selectedAddonIds.map(addonId => ({
@@ -476,8 +518,9 @@ const MenuManager = ({ user, adminRestaurantId }) => {
           description: formData.description,
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
-          is_in_stock: formData.is_in_stock !== false,
-          image_url: imageUrl,
+          ...(showMenuStock ? { is_in_stock: formData.is_in_stock !== false } : {}),
+          ...links,
+          ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
 
@@ -498,7 +541,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         if (updateError) throw updateError;
 
         // Delete removed reels
-        if (deletedReelIds.length > 0) {
+        if (showDishUploads && deletedReelIds.length > 0) {
           const { data: removedReels, error: removedReelsError } = await supabase
             .from('reels')
             .select('video_provider, provider_video_id')
@@ -527,37 +570,47 @@ const MenuManager = ({ user, adminRestaurantId }) => {
         videosPersisted = true;
 
         // Sync linked accompaniments
-        try {
-          await supabase.from('menu_item_addons').delete().eq('menu_item_id', editItem.id);
-          if (selectedAddonIds.length > 0) {
-            await supabase.from('menu_item_addons').insert(
-              selectedAddonIds.map(addonId => ({
-                menu_item_id: editItem.id,
-                addon_id: addonId
-              }))
-            );
+        if (showLinkedAddons) {
+          try {
+            await supabase.from('menu_item_addons').delete().eq('menu_item_id', editItem.id);
+            if (selectedAddonIds.length > 0) {
+              await supabase.from('menu_item_addons').insert(
+                selectedAddonIds.map(addonId => ({
+                  menu_item_id: editItem.id,
+                  addon_id: addonId
+                }))
+              );
+            }
+          } catch (addonErr) {
+            console.warn("Could not sync accompaniments:", addonErr);
           }
-        } catch (addonErr) {
-          console.warn("Could not sync accompaniments:", addonErr);
         }
       }
 
       fetchMenu();
+      // Dishes without reels are visible in Menu, not the video gallery.
+      if (isAddMode) {
+        setMenuView('menu');
+        setSelectedCategory(null);
+        setSelectedDishId(null);
+      }
       setUploadProgress(100);
       setUploadStage('saving');
 
       if (isAddMore) {
         // Keep modal open, clear name/desc/price/files, keep category & veg
-        setFormData(prev => ({ ...prev, name: '', description: '', price: '' }));
+        setFormData(prev => ({ ...prev, swiggy_url: '', zomato_url: '', name: '', description: '', price: '' }));
         setImageFile(null);
         setVideoFiles([]);
         setSuccessMsg(`Successfully added! You can add another dish in ${formData.category_name}.`);
         
-        // Reset file inputs manually
-        const imageInput = document.getElementById('dishImage');
-        if (imageInput) imageInput.value = '';
-        const videoInput = document.getElementById('dishVideo');
-        if (videoInput) videoInput.value = '';
+        if (showDishUploads) {
+          // Reset file inputs manually
+          const imageInput = document.getElementById('dishImage');
+          if (imageInput) imageInput.value = '';
+          const videoInput = document.getElementById('dishVideo');
+          if (videoInput) videoInput.value = '';
+        }
       } else {
         resetModal();
       }
@@ -626,7 +679,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-5 sm:mb-6 gap-3 sm:gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mb-0.5 sm:mb-1">Menu Management</h1>
-          <p className="text-xs sm:text-sm text-slate-500">Manage your restaurant's dishes, pricing, and live stock.</p>
+          <p className="text-xs sm:text-sm text-slate-500">Manage your restaurant's dishes and pricing.</p>
         </div>
         <button
           type="button"
@@ -807,25 +860,27 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                 {/* Top Badges Bar: Stock Quick-Toggle & Food Type / Status */}
                 <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-1.5 z-10 pointer-events-none">
                   {/* Top Left: Interactive Stock Badge / Toggle Button */}
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleStock(item);
-                    }}
-                    className={`pointer-events-auto flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-md backdrop-blur-md transition-all cursor-pointer border active:scale-95 ${
-                      isInStock
-                        ? 'bg-emerald-500/90 hover:bg-emerald-600 text-white border-emerald-400/30'
-                        : 'bg-rose-600/95 hover:bg-rose-700 text-white border-rose-400/40 shadow-rose-900/40 ring-1 ring-rose-500/40'
-                    }`}
-                    title={isInStock ? "In Stock — Click to mark Out of Stock" : "Out of Stock — Click to mark In Stock"}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${isInStock ? 'bg-white' : 'bg-rose-200 animate-pulse'}`} />
-                    <span>{isInStock ? 'In Stock' : 'Out'}</span>
-                  </button>
+                  {showMenuStock && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleStock(item);
+                      }}
+                      className={`pointer-events-auto flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shadow-md backdrop-blur-md transition-all cursor-pointer border active:scale-95 ${
+                        isInStock
+                          ? 'bg-emerald-500/90 hover:bg-emerald-600 text-white border-emerald-400/30'
+                          : 'bg-rose-600/95 hover:bg-rose-700 text-white border-rose-400/40 shadow-rose-900/40 ring-1 ring-rose-500/40'
+                      }`}
+                      title={isInStock ? "In Stock — Click to mark Out of Stock" : "Out of Stock — Click to mark In Stock"}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${isInStock ? 'bg-white' : 'bg-rose-200 animate-pulse'}`} />
+                      <span>{isInStock ? 'In Stock' : 'Out'}</span>
+                    </button>
+                  )}
 
                   {/* Top Right: Veg indicator, Reel badge & Feed Visibility badge */}
-                  <div className="flex flex-col gap-1 items-end">
+                  <div className="ml-auto flex flex-col gap-1 items-end">
                     <div className="bg-white/90 backdrop-blur-md p-1 rounded-full shadow-md">
                       <div className={`w-2 h-2 rounded-full ${item.is_veg ? 'bg-green-500' : 'bg-red-500'}`}></div>
                     </div>
@@ -861,7 +916,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                       <div className="bg-orange-500 text-white font-bold px-2 py-0.5 rounded-md w-max text-xs shadow-md shadow-orange-500/20">
                         ₹{item.price}
                       </div>
-                      {item.menu_item_addons && item.menu_item_addons.length > 0 && (
+                      {showLinkedAddons && item.menu_item_addons && item.menu_item_addons.length > 0 && (
                         <div className="inline-flex items-center gap-1 bg-white/20 backdrop-blur-md px-1.5 py-0.5 rounded-md text-[9px] font-bold text-orange-200 border border-white/10">
                           <Layers size={9} />
                           <span>{item.menu_item_addons.length} Add-on{item.menu_item_addons.length > 1 ? 's' : ''}</span>
@@ -896,8 +951,8 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                         </div>
                       </div>
                     ) : (
-                      /* Action buttons: ALWAYS visible on mobile (2x2 grid), revealed on hover on desktop (4 in a row) */
-                      <div className="grid grid-cols-4 gap-1 opacity-100 translate-y-0 md:opacity-0 md:group-hover:opacity-100 md:translate-y-1 md:group-hover:translate-y-0 transition-all duration-300">
+                      /* Keep the available actions evenly spaced. */
+                      <div className={`grid ${showMenuStock ? 'grid-cols-4' : 'grid-cols-3'} gap-1 opacity-100 translate-y-0 md:opacity-0 md:group-hover:opacity-100 md:translate-y-1 md:group-hover:translate-y-0 transition-all duration-300`}>
                         {/* Edit Dish */}
                         <button
                           type="button"
@@ -915,19 +970,21 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                         </button>
 
                         {/* Stock Toggle Button */}
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleToggleStock(item); }}
-                          className={`py-1 px-1 rounded-lg backdrop-blur-md text-white border transition-colors flex flex-col items-center justify-center gap-0.5 ${
-                            isInStock 
-                              ? 'bg-emerald-600/90 hover:bg-emerald-600 active:bg-emerald-700 border-emerald-400/20' 
-                              : 'bg-rose-600/90 hover:bg-rose-600 active:bg-rose-700 border-rose-400/20'
-                          }`}
-                          title={isInStock ? "Stock: In Stock (Click to mark Out of Stock)" : "Stock: Out of Stock (Click to mark In Stock)"}
-                        >
-                          {isInStock ? <ToggleRight size={12} className="shrink-0" /> : <ToggleLeft size={12} className="shrink-0" />}
-                          <span className="text-[8px] font-bold uppercase tracking-wider text-white">Stock</span>
-                        </button>
+                        {showMenuStock && (
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleToggleStock(item); }}
+                            className={`py-1 px-1 rounded-lg backdrop-blur-md text-white border transition-colors flex flex-col items-center justify-center gap-0.5 ${
+                              isInStock
+                                ? 'bg-emerald-600/90 hover:bg-emerald-600 active:bg-emerald-700 border-emerald-400/20'
+                                : 'bg-rose-600/90 hover:bg-rose-600 active:bg-rose-700 border-rose-400/20'
+                            }`}
+                            title={isInStock ? "Stock: In Stock (Click to mark Out of Stock)" : "Stock: Out of Stock (Click to mark In Stock)"}
+                          >
+                            {isInStock ? <ToggleRight size={12} className="shrink-0" /> : <ToggleLeft size={12} className="shrink-0" />}
+                            <span className="text-[8px] font-bold uppercase tracking-wider text-white">Stock</span>
+                          </button>
+                        )}
 
                         {/* Feed Visibility Toggle Button */}
                         <button
@@ -969,16 +1026,16 @@ const MenuManager = ({ user, adminRestaurantId }) => {
       {/* Add / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-[2rem] w-full max-w-lg max-h-[90vh] flex flex-col relative animate-slideUp shadow-2xl overflow-hidden">
+          <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[calc(100dvh-2rem)] flex flex-col relative animate-slideUp shadow-2xl overflow-hidden">
             
             {/* Modal Header */}
-            <div className="p-6 sm:px-8 sm:pt-6 sm:pb-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+            <div className="px-5 sm:px-6 py-3 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
               <div>
                 <h2 className="text-xl font-bold text-slate-900 mb-0.5">
                   {editItem ? 'Edit Dish' : 'Add New Dish'}
                 </h2>
                 <p className="text-slate-400 text-xs">
-                  {editItem ? 'Update dish details and accompaniments.' : 'All fields are required.'}
+                  {editItem ? 'Update dish details and accompaniments.' : 'Add the dish details and both dish links.'}
                 </p>
               </div>
               <button 
@@ -992,7 +1049,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
 
             {/* Modal Scrollable Body */}
             <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0 overflow-hidden">
-              <div className="p-6 sm:p-8 overflow-y-auto overscroll-contain flex-1 space-y-6">
+              <div className="px-5 sm:px-6 py-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden overscroll-contain flex-1 space-y-3 sm:text-sm">
                 {errorMsg && (
                   <div className="bg-red-50 text-red-600 p-3.5 rounded-xl text-xs font-medium border border-red-200">
                     {errorMsg}
@@ -1008,51 +1065,54 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium mb-2 text-slate-700">Dish Name</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-3">
+                  <div className="min-w-0">
+                    <label className="block text-sm font-medium mb-1 text-slate-700">Dish Name</label>
                     <input
                       type="text" name="name" required value={formData.name} onChange={handleInputChange}
-                      className="w-full py-3 px-4 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors"
+                      className="block w-full min-w-0 h-11 leading-5 py-2.5 px-3 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors"
                       placeholder="e.g. Paneer Butter Masala"
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
-                    <label className="block text-sm font-medium mb-2 text-slate-700">Description</label>
+                  <div className="min-w-0">
+                    <label className="block text-sm font-medium mb-1 text-slate-700">Description</label>
                     <textarea
                       name="description" required rows="2" value={formData.description} onChange={handleInputChange}
-                      className="w-full py-3 px-4 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors resize-none"
+                      className="block w-full min-w-0 h-11 leading-5 py-2.5 px-3 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors min-h-11 resize-y [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                       placeholder="Briefly describe the dish..."
                     ></textarea>
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-2 text-slate-700">Price (₹)</label>
+                  <div className="min-w-0">
+                    <label className="block text-sm font-medium mb-1 text-slate-700">Price (₹)</label>
                     <input
                       type="number" name="price" min="1" required value={formData.price} onChange={handleInputChange}
-                      className="w-full py-3 px-4 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors"
+                      className="block w-full min-w-0 h-11 leading-5 py-2.5 px-3 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors"
                       placeholder="299"
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-sm font-medium mb-2 text-slate-700">Category</label>
-                    <select
-                      name="category_name" required value={formData.category_name} onChange={handleInputChange}
-                      className="w-full py-3 px-4 border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors bg-white"
-                    >
-                      {categories.map(cat => (
-                        <option key={cat.id} value={cat.name}>{cat.name}</option>
-                      ))}
-                    </select>
+                  <div className="min-w-0">
+                    <label htmlFor="dish-category" className="block text-sm font-medium mb-1 text-slate-700">Category</label>
+                    <div className="relative min-w-0">
+                      <select
+                        id="dish-category" title={formData.category_name} name="category_name" required value={formData.category_name} onChange={handleInputChange}
+                        className="block w-full min-w-0 h-11 leading-5 py-2.5 pl-3 pr-10 appearance-none truncate border-2 border-slate-200 rounded-xl focus:outline-none focus:border-orange-500 transition-colors bg-white"
+                      >
+                        {categories.map(cat => (
+                          <option key={cat.id} value={cat.name}>{cat.name}</option>
+                        ))}
+                      </select>
+                      <ChevronDown aria-hidden="true" size={16} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                    </div>
                   </div>
                 </div>
 
                 {/* Food Type */}
                 <div>
-                  <label className="block text-sm font-medium mb-2 text-slate-700">Food Type</label>
-                  <div className="flex gap-4">
+                  <label className="block text-sm font-medium mb-1 text-slate-700">Food Type</label>
+                  <div className="flex flex-wrap gap-x-4 gap-y-2">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="radio" checked={formData.is_veg === true} onChange={() => setFormData(prev => ({ ...prev, is_veg: true }))} className="w-4 h-4 text-orange-500" />
                       <span className="font-medium text-slate-700">Vegetarian</span>
@@ -1067,41 +1127,43 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                 </div>
 
                 {/* Stock Availability */}
-                <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-200">
-                  <div>
-                    <span className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                      Stock Availability
-                    </span>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      When off, dish still shows in video reels but shows Out of Stock at checkout.
-                    </p>
+                {showMenuStock && (
+                  <div className="flex items-center justify-between p-4 bg-slate-50 rounded-2xl border border-slate-200">
+                    <div>
+                      <span className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                        Stock Availability
+                      </span>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        When off, dish still shows in video reels but shows Out of Stock at checkout.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, is_in_stock: !prev.is_in_stock }))}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-bold text-xs transition-all shadow-sm shrink-0 ml-4 ${
+                        formData.is_in_stock
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                          : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                      }`}
+                    >
+                      {formData.is_in_stock ? (
+                        <>
+                          <ToggleRight size={20} className="text-emerald-600" />
+                          <span>In Stock</span>
+                        </>
+                      ) : (
+                        <>
+                          <ToggleLeft size={20} className="text-rose-600" />
+                          <span>Out of Stock</span>
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, is_in_stock: !prev.is_in_stock }))}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border font-bold text-xs transition-all shadow-sm shrink-0 ml-4 ${
-                      formData.is_in_stock
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
-                        : 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
-                    }`}
-                  >
-                    {formData.is_in_stock ? (
-                      <>
-                        <ToggleRight size={20} className="text-emerald-600" />
-                        <span>In Stock</span>
-                      </>
-                    ) : (
-                      <>
-                        <ToggleLeft size={20} className="text-rose-600" />
-                        <span>Out of Stock</span>
-                      </>
-                    )}
-                  </button>
-                </div>
+                )}
 
                 {/* Quantities / Varieties */}
                 <div>
-                  <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center justify-between mb-1">
                     <label className="block text-sm font-medium text-slate-700">Quantities / Varieties <span className="text-slate-400 font-normal">(optional)</span></label>
                     <button
                       type="button"
@@ -1122,7 +1184,7 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                             placeholder="Name (e.g. Full)"
                             value={q.name}
                             onChange={e => updateQuantityRow(i, 'name', e.target.value)}
-                            className="flex-1 py-2 px-3 border-2 border-slate-200 rounded-lg focus:outline-none focus:border-orange-500 transition-colors text-sm"
+                            className="min-w-0 flex-1 py-2 px-3 border-2 border-slate-200 rounded-lg focus:outline-none focus:border-orange-500 transition-colors text-sm"
                           />
                           <input
                             type="number"
@@ -1146,239 +1208,269 @@ const MenuManager = ({ user, adminRestaurantId }) => {
                 </div>
 
                 {/* Linked Accompaniments / Add-ons */}
-                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center gap-2">
-                      <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                        <Layers size={16} className="text-orange-500" />
-                        Linked Accompaniments
-                      </label>
-                      {selectedAddonIds.length > 0 && (
-                        <span className="bg-orange-100 text-orange-600 text-[11px] font-bold px-2 py-0.5 rounded-full">
-                          {selectedAddonIds.length} selected
-                        </span>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetModal();
-                        navigate('/partner/dashboard/addons');
-                      }}
-                      className="flex items-center gap-1 text-xs font-semibold text-orange-500 hover:text-orange-600 bg-white border border-orange-200 hover:border-orange-400 px-2.5 py-1 rounded-lg transition-colors shadow-sm"
-                      title="Navigate to Accompaniments page to create or manage add-ons"
-                    >
-                      <Plus size={13} />
-                      <span>Manage in Add-ons</span>
-                      <ExternalLink size={11} className="text-orange-400 ml-0.5" />
-                    </button>
-                  </div>
-                  <p className="text-xs text-slate-500 mb-3">
-                    Select accompaniments (e.g. Butter Roti, Naan, Rice, Raita) to offer when customers add this dish to cart.
-                  </p>
-
-                  {/* Addon Selector List */}
-                  {partnerAddons.length === 0 ? (
-                    <div className="text-center py-6 px-4 bg-white/70 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center">
-                      <p className="text-xs text-slate-500 mb-3 font-medium">No accompaniments created yet.</p>
+                {showLinkedAddons && (
+                  <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-2">
+                        <label className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                          <Layers size={16} className="text-orange-500" />
+                          Linked Accompaniments
+                        </label>
+                        {selectedAddonIds.length > 0 && (
+                          <span className="bg-orange-100 text-orange-600 text-[11px] font-bold px-2 py-0.5 rounded-full">
+                            {selectedAddonIds.length} selected
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           resetModal();
                           navigate('/partner/dashboard/addons');
                         }}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-orange-500/20"
+                        className="flex items-center gap-1 text-xs font-semibold text-orange-500 hover:text-orange-600 bg-white border border-orange-200 hover:border-orange-400 px-2.5 py-1 rounded-lg transition-colors shadow-sm"
+                        title="Navigate to Accompaniments page to create or manage add-ons"
                       >
-                        <Plus size={14} /> Create your first accompaniment
+                        <Plus size={13} />
+                        <span>Manage in Add-ons</span>
+                        <ExternalLink size={11} className="text-orange-400 ml-0.5" />
                       </button>
                     </div>
-                  ) : (
-                    <div>
-                      {partnerAddons.length > 4 && (
-                        <div className="relative mb-2">
-                          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
-                          <input
-                            type="text"
-                            placeholder="Filter add-ons..."
-                            value={addonSearchTerm}
-                            onChange={e => setAddonSearchTerm(e.target.value)}
-                            className="w-full pl-7 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-orange-500"
-                          />
-                        </div>
-                      )}
+                    <p className="text-xs text-slate-500 mb-3">
+                      Select accompaniments (e.g. Butter Roti, Naan, Rice, Raita) to offer when customers add this dish to cart.
+                    </p>
+
+                    {/* Addon Selector List */}
+                    {partnerAddons.length === 0 ? (
+                      <div className="text-center py-6 px-4 bg-white/70 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center">
+                        <p className="text-xs text-slate-500 mb-3 font-medium">No accompaniments created yet.</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            resetModal();
+                            navigate('/partner/dashboard/addons');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-bold transition-all shadow-sm shadow-orange-500/20"
+                        >
+                          <Plus size={14} /> Create your first accompaniment
+                        </button>
+                      </div>
+                    ) : (
+                      <div>
+                        {partnerAddons.length > 4 && (
+                          <div className="relative mb-2">
+                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" size={13} />
+                            <input
+                              type="text"
+                              placeholder="Filter add-ons..."
+                              value={addonSearchTerm}
+                              onChange={e => setAddonSearchTerm(e.target.value)}
+                              className="w-full pl-7 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-orange-500"
+                            />
+                          </div>
+                        )}
                       
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
-                        {partnerAddons
-                          .filter(a => a.name.toLowerCase().includes(addonSearchTerm.toLowerCase()))
-                          .map((addon) => {
-                            const isSelected = selectedAddonIds.includes(addon.id);
-                            return (
-                              <div
-                                key={addon.id}
-                                onClick={() => toggleAddonSelection(addon.id)}
-                                className={`flex items-center justify-between p-2 rounded-xl border cursor-pointer transition-all select-none ${
-                                  isSelected 
-                                    ? 'bg-orange-50/60 border-orange-500 shadow-sm text-slate-900' 
-                                    : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
-                                }`}
-                              >
-                                <div className="flex items-center gap-2.5 overflow-hidden">
-                                  {/* Addon thumbnail */}
-                                  <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
-                                    {addon.image_url ? (
-                                      <img src={addon.image_url} alt={addon.name} className="w-full h-full object-cover" />
-                                    ) : (
-                                      <ImageIcon size={14} className="text-slate-300" />
-                                    )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto pr-1">
+                          {partnerAddons
+                            .filter(a => a.name.toLowerCase().includes(addonSearchTerm.toLowerCase()))
+                            .map((addon) => {
+                              const isSelected = selectedAddonIds.includes(addon.id);
+                              return (
+                                <div
+                                  key={addon.id}
+                                  onClick={() => toggleAddonSelection(addon.id)}
+                                  className={`flex items-center justify-between p-2 rounded-xl border cursor-pointer transition-all select-none ${
+                                    isSelected
+                                      ? 'bg-orange-50/60 border-orange-500 shadow-sm text-slate-900'
+                                      : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 overflow-hidden">
+                                    {/* Addon thumbnail */}
+                                    <div className="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                                      {addon.image_url ? (
+                                        <img src={addon.image_url} alt={addon.name} className="w-full h-full object-cover" />
+                                      ) : (
+                                        <ImageIcon size={14} className="text-slate-300" />
+                                      )}
+                                    </div>
+
+                                    <div className="overflow-hidden">
+                                      <div className="flex items-center gap-1.5">
+                                        <div className={`w-2.5 h-2.5 rounded-full flex items-center justify-center border shrink-0 ${
+                                          addon.is_veg ? 'border-green-500' : 'border-red-500'
+                                        }`}>
+                                          <div className={`w-1 h-1 rounded-full ${addon.is_veg ? 'bg-green-500' : 'bg-red-500'}`} />
+                                        </div>
+                                        <span className="text-xs font-bold truncate">{addon.name}</span>
+                                      </div>
+                                    </div>
                                   </div>
 
-                                  <div className="overflow-hidden">
-                                    <div className="flex items-center gap-1.5">
-                                      <div className={`w-2.5 h-2.5 rounded-full flex items-center justify-center border shrink-0 ${
-                                        addon.is_veg ? 'border-green-500' : 'border-red-500'
-                                      }`}>
-                                        <div className={`w-1 h-1 rounded-full ${addon.is_veg ? 'bg-green-500' : 'bg-red-500'}`} />
-                                      </div>
-                                      <span className="text-xs font-bold truncate">{addon.name}</span>
+                                  <div className="flex items-center gap-2 shrink-0 ml-2">
+                                    <span className="text-xs font-black text-slate-900">+₹{addon.price}</span>
+                                    <div className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors ${
+                                      isSelected
+                                        ? 'bg-orange-500 border-orange-500 text-white'
+                                        : 'border-slate-300 bg-white'
+                                    }`}>
+                                      {isSelected && <Check size={11} strokeWidth={3} />}
                                     </div>
                                   </div>
                                 </div>
-
-                                <div className="flex items-center gap-2 shrink-0 ml-2">
-                                  <span className="text-xs font-black text-slate-900">+₹{addon.price}</span>
-                                  <div className={`w-4 h-4 rounded-md border flex items-center justify-center transition-colors ${
-                                    isSelected 
-                                      ? 'bg-orange-500 border-orange-500 text-white' 
-                                      : 'border-slate-300 bg-white'
-                                  }`}>
-                                    {isSelected && <Check size={11} strokeWidth={3} />}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Photo + Reel */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium mb-2 text-slate-700">
-                      Dish Photo {!editItem && <span className="text-red-400">*</span>}
-                      {editItem && <span className="text-slate-400 font-normal"> (replace)</span>}
-                    </label>
-                    <input type="file" id="dishImage" accept="image/*" onChange={handleImageChange} className="hidden" />
-                    {imageFile ? (
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="relative w-14 h-14 overflow-hidden border-2 border-orange-300 bg-black flex-shrink-0 cursor-pointer"
-                          style={{borderRadius: '10px'}}
-                          onClick={() => setPreviewImageUrl(URL.createObjectURL(imageFile))}
-                        >
-                          <img src={URL.createObjectURL(imageFile)} alt="preview" className="absolute inset-0 w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-slate-700 line-clamp-1">{imageFile.name}</p>
-                          <label htmlFor="dishImage" className="text-xs text-orange-500 cursor-pointer hover:underline">Tap to change</label>
+                              );
+                            })}
                         </div>
                       </div>
-                    ) : editItem?.image_url ? (
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="relative w-14 h-14 overflow-hidden border-2 border-green-300 flex-shrink-0 cursor-pointer"
-                          style={{borderRadius: '10px'}}
-                          onClick={() => setPreviewImageUrl(editItem.image_url)}
-                        >
-                          <img src={editItem.image_url} alt="existing" className="absolute inset-0 w-full h-full object-cover" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium text-green-700">Photo exists</p>
-                          <label htmlFor="dishImage" className="text-xs text-green-500 cursor-pointer hover:underline">Tap to replace</label>
-                        </div>
-                      </div>
-                    ) : (
-                      <label htmlFor="dishImage" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-orange-50 hover:border-orange-400 transition-colors">
-                        <ImageIcon className="text-slate-400 mb-1" size={22} />
-                        <span className="text-sm font-semibold text-slate-500">Upload Photo</span>
-                        <p className="text-xs text-slate-400 mt-0.5">JPG / PNG, Max 5MB</p>
-                      </label>
                     )}
                   </div>
+                )}
 
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <label className="block text-sm font-medium text-slate-700">
-                        Dish Reel {!editItem && <span className="text-red-400">*</span>}
-                        {editItem && <span className="text-slate-400 font-normal"> (add more)</span>}
+                <fieldset className="min-w-0 space-y-2">
+                  <legend className="text-sm font-semibold text-slate-800">Dish links</legend>
+                  <p id="dish-link-help" className="text-xs text-slate-500">
+                    Paste the share link for this specific dish, not the restaurant homepage.
+                    {!editItem && ' Both links are required.'}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {dishLinks.map(({ field, platform }) => (
+                      <label key={field} className="block min-w-0 text-sm font-medium text-slate-700">
+                        {platform} dish link {(!editItem || editItem[field]) && <span className="text-red-400">*</span>}
+                        <input
+                          type="url"
+                          name={field}
+                          required={!editItem || Boolean(editItem[field])}
+                          onInput={event => event.currentTarget.setCustomValidity('')}
+                          value={formData[field]}
+                          onChange={handleInputChange}
+                          aria-describedby="dish-link-help"
+                          placeholder={`Paste ${platform} dish URL`}
+                          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-100"
+                        />
                       </label>
-                      {(existingReels.length > 0 || videoFiles.length > 0) && (
-                        <label htmlFor="dishVideo" className="cursor-pointer p-1 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors">
-                          <Plus size={14} className="text-blue-500" />
+                    ))}
+                  </div>
+                </fieldset>
+
+                {/* Photo + Reel */}
+                {showDishUploads && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-2 text-slate-700">
+                        Dish Photo {!editItem && <span className="text-red-400">*</span>}
+                        {editItem && <span className="text-slate-400 font-normal"> (replace)</span>}
+                      </label>
+                      <input type="file" id="dishImage" accept="image/*" onChange={handleImageChange} className="hidden" />
+                      {imageFile ? (
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="relative w-14 h-14 overflow-hidden border-2 border-orange-300 bg-black flex-shrink-0 cursor-pointer"
+                            style={{borderRadius: '10px'}}
+                            onClick={() => setPreviewImageUrl(URL.createObjectURL(imageFile))}
+                          >
+                            <img src={URL.createObjectURL(imageFile)} alt="preview" className="absolute inset-0 w-full h-full object-cover" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-slate-700 line-clamp-1">{imageFile.name}</p>
+                            <label htmlFor="dishImage" className="text-xs text-orange-500 cursor-pointer hover:underline">Tap to change</label>
+                          </div>
+                        </div>
+                      ) : editItem?.image_url ? (
+                        <div className="flex items-center gap-2">
+                          <div
+                            className="relative w-14 h-14 overflow-hidden border-2 border-green-300 flex-shrink-0 cursor-pointer"
+                            style={{borderRadius: '10px'}}
+                            onClick={() => setPreviewImageUrl(editItem.image_url)}
+                          >
+                            <img src={editItem.image_url} alt="existing" className="absolute inset-0 w-full h-full object-cover" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-medium text-green-700">Photo exists</p>
+                            <label htmlFor="dishImage" className="text-xs text-green-500 cursor-pointer hover:underline">Tap to replace</label>
+                          </div>
+                        </div>
+                      ) : (
+                        <label htmlFor="dishImage" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-orange-50 hover:border-orange-400 transition-colors">
+                          <ImageIcon className="text-slate-400 mb-1" size={22} />
+                          <span className="text-sm font-semibold text-slate-500">Upload Photo</span>
+                          <p className="text-xs text-slate-400 mt-0.5">JPG / PNG, Max 5MB</p>
                         </label>
                       )}
                     </div>
 
-                    <input type="file" id="dishVideo" accept="video/mp4,video/quicktime" multiple onChange={handleVideoChange} className="hidden" />
-
-                    {(existingReels.length > 0 || videoFiles.length > 0) ? (
-                      <div className="flex gap-2 overflow-x-auto pb-1">
-                        {/* Saved reels */}
-                        {existingReels.map((reel, index) => (
-                          <div key={reel.id} className="flex w-24 shrink-0 flex-col gap-1">
-                            <div className="relative aspect-square overflow-hidden rounded-lg bg-black">
-                              <button
-                                type="button"
-                                aria-label={`Preview video ${index + 1}`}
-                                disabled={!reel.video_url?.trim()}
-                                onClick={() => setPreviewVideoUrl(reel.video_url)}
-                                className="absolute inset-0"
-                              >
-                                <AdaptiveVideo src={reel.video_url} poster={reel.thumbnail_url || undefined} className="h-full w-full object-cover opacity-80" muted playsInline />
-                              </button>
-                              <button
-                                type="button"
-                                aria-label={`Remove video ${index + 1}`}
-                                onClick={() => {
-                                  setDeletedReelIds(prev => [...prev, reel.id]);
-                                  setExistingReels(prev => prev.filter(r => r.id !== reel.id));
-                                }}
-                                className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-red-500"
-                              >
-                                <X size={12} />
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                        {/* New reels */}
-                        {videoFiles.map((file, idx) => (
-                          <div key={idx} className="relative w-14 h-14 overflow-hidden border-2 border-blue-300 bg-black flex-shrink-0 cursor-pointer" style={{borderRadius: '10px'}} onClick={() => setPreviewVideoUrl(URL.createObjectURL(file))}>
-                            <video src={URL.createObjectURL(file)} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline />
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); removeVideoFile(idx); }}
-                              className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-red-500 transition-colors z-10"
-                            >
-                              <X size={10} />
-                            </button>
-                            <span className="absolute bottom-0.5 left-0.5 text-[9px] bg-blue-500 text-white font-bold px-1 rounded">new</span>
-                          </div>
-                        ))}
+                    <div>
+                      <div className="flex items-center justify-between mb-2">
+                        <label className="block text-sm font-medium text-slate-700">
+                          Dish Reel {!editItem && <span className="text-red-400">*</span>}
+                          {editItem && <span className="text-slate-400 font-normal"> (add more)</span>}
+                        </label>
+                        {(existingReels.length > 0 || videoFiles.length > 0) && (
+                          <label htmlFor="dishVideo" className="cursor-pointer p-1 rounded-lg bg-blue-50 hover:bg-blue-100 transition-colors">
+                            <Plus size={14} className="text-blue-500" />
+                          </label>
+                        )}
                       </div>
-                    ) : (
-                      <label htmlFor="dishVideo" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-blue-50 hover:border-blue-400 transition-colors">
-                        <Video className="text-slate-400 mb-1" size={22} />
-                        <span className="text-sm font-semibold text-slate-500">Upload Reel</span>
-                        <p className="text-xs text-slate-400 mt-0.5">MP4 / MOV, Max 50MB each</p>
-                      </label>
-                    )}
+
+                      <input type="file" id="dishVideo" accept="video/mp4,video/quicktime" multiple onChange={handleVideoChange} className="hidden" />
+
+                      {(existingReels.length > 0 || videoFiles.length > 0) ? (
+                        <div className="flex gap-2 overflow-x-auto pb-1">
+                          {/* Saved reels */}
+                          {existingReels.map((reel, index) => (
+                            <div key={reel.id} className="flex w-24 shrink-0 flex-col gap-1">
+                              <div className="relative aspect-square overflow-hidden rounded-lg bg-black">
+                                <button
+                                  type="button"
+                                  aria-label={`Preview video ${index + 1}`}
+                                  disabled={!reel.video_url?.trim()}
+                                  onClick={() => setPreviewVideoUrl(reel.video_url)}
+                                  className="absolute inset-0"
+                                >
+                                  <AdaptiveVideo src={reel.video_url} poster={reel.thumbnail_url || undefined} className="h-full w-full object-cover opacity-80" muted playsInline />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove video ${index + 1}`}
+                                  onClick={() => {
+                                    setDeletedReelIds(prev => [...prev, reel.id]);
+                                    setExistingReels(prev => prev.filter(r => r.id !== reel.id));
+                                  }}
+                                  className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-red-500"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                          {/* New reels */}
+                          {videoFiles.map((file, idx) => (
+                            <div key={idx} className="relative w-14 h-14 overflow-hidden border-2 border-blue-300 bg-black flex-shrink-0 cursor-pointer" style={{borderRadius: '10px'}} onClick={() => setPreviewVideoUrl(URL.createObjectURL(file))}>
+                              <video src={URL.createObjectURL(file)} className="absolute inset-0 w-full h-full object-cover opacity-80" muted playsInline />
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); removeVideoFile(idx); }}
+                                className="absolute top-0.5 right-0.5 bg-black/60 text-white rounded-full p-0.5 hover:bg-red-500 transition-colors z-10"
+                              >
+                                <X size={10} />
+                              </button>
+                              <span className="absolute bottom-0.5 left-0.5 text-[9px] bg-blue-500 text-white font-bold px-1 rounded">new</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <label htmlFor="dishVideo" className="flex flex-col items-center justify-center w-full p-4 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer h-24 hover:bg-blue-50 hover:border-blue-400 transition-colors">
+                          <Video className="text-slate-400 mb-1" size={22} />
+                          <span className="text-sm font-semibold text-slate-500">Upload Reel</span>
+                          <p className="text-xs text-slate-400 mt-0.5">MP4 / MOV, Max 50MB each</p>
+                        </label>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Modal Fixed Footer */}
-              <div className="p-4 sm:px-8 border-t border-slate-100 bg-slate-50 shrink-0 flex items-center gap-3">
+              <div className="px-5 sm:px-6 py-3 border-t border-slate-100 bg-slate-50 shrink-0 flex items-center gap-3">
                 <button 
                   type="button" 
                   onClick={resetModal} 
