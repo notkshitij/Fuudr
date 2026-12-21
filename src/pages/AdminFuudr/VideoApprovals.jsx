@@ -1,22 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Hls from 'hls.js';
+import { useCallback, useEffect, useState } from 'react';
+import AdaptiveVideo from '../../components/AdaptiveVideo';
 import { Check, X, RefreshCw } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 
 function ReviewVideo({ url, poster }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const video = ref.current;
-    if (!video || !url) return;
-    if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = url; return; }
-    if (Hls.isSupported()) {
-      const hls = new Hls();
-      hls.loadSource(url);
-      hls.attachMedia(video);
-      return () => hls.destroy();
-    }
-  }, [url]);
-  return <video ref={ref} poster={poster || undefined} controls playsInline preload="metadata" className="w-full md:w-40 aspect-[9/16] object-cover rounded-lg bg-black shrink-0" />;
+  return <AdaptiveVideo src={url} poster={poster || undefined} controls preload="metadata" className="w-full md:w-40 aspect-[9/16] object-cover rounded-lg bg-black shrink-0" />;
 }
 
 export default function VideoApprovals() {
