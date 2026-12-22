@@ -46,6 +46,7 @@ export function AdminNavigation() {
     { name: 'Statistics', path: '/adminfuudr/statistics', icon: BarChart3 },
     { name: 'Restaurants', path: '/adminfuudr/restaurants', icon: Store },
     { name: 'Video approvals', path: '/adminfuudr/video-approvals', icon: Clapperboard },
+    { name: 'Catalog suggestions', path: '/adminfuudr/catalog-suggestions', icon: Store },
     { name: 'Offers', path: '/adminfuudr/offers', icon: Tag },
     { name: 'Settings', path: '/adminfuudr/settings', icon: Settings },
   ];

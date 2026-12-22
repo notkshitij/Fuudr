@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import AdaptiveVideo from '../../components/AdaptiveVideo';
-import { Check, X, RefreshCw } from 'lucide-react';
+import { Check, X, RefreshCw, RotateCcw } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 
 function ReviewVideo({ url, poster }) {
@@ -49,8 +49,9 @@ export default function VideoApprovals() {
           </div>
           <div className="text-xs text-slate-500 mt-3">{row.created_at ? new Date(row.created_at).toLocaleString() : 'Date unavailable'}</div>
           <div className="text-xs text-slate-400 mt-1 break-all">User ID: {row.user_id || 'Unknown'}</div>
-          <div className="flex gap-2 mt-5">
+          <div className="flex flex-wrap gap-2 mt-5">
             {status !== 'approved' && <button disabled={working === row.id} onClick={() => decide(row.id, 'approved')} className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg disabled:opacity-50"><Check size={16}/>Approve</button>}
+            {status === 'approved' && <button disabled={working === row.id} onClick={() => decide(row.id, 'pending')} className="inline-flex items-center gap-2 px-4 py-2 border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg disabled:opacity-50"><RotateCcw size={16}/>Move to Pending</button>}
             {status !== 'rejected' && <button disabled={working === row.id} onClick={() => decide(row.id, 'rejected')} className="inline-flex items-center gap-2 px-4 py-2 border border-red-200 text-red-700 rounded-lg disabled:opacity-50"><X size={16}/>Reject</button>}
           </div>
         </div>

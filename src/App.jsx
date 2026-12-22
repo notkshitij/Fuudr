@@ -17,6 +17,7 @@ import AdminFuudr from './pages/AdminFuudr/AdminFuudr';
 import AdminStatistics from './pages/AdminFuudr/AdminStatistics';
 import AdminSettings from './pages/AdminFuudr/AdminSettings';
 import VideoApprovals from './pages/AdminFuudr/VideoApprovals';
+import CatalogSuggestions from './pages/AdminFuudr/CatalogSuggestions';
 import AdminOffers from './pages/AdminFuudr/AdminOffers';
 import RazorpayTransactions from './pages/AdminFuudr/RazorpayTransactions';
 import OrdersList from './pages/AdminFuudr/OrdersList';
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="statistics" element={<AdminStatistics />} />
             <Route path="offers" element={<AdminOffers />} />
             <Route path="video-approvals" element={<VideoApprovals />} />
+            <Route path="catalog-suggestions" element={<CatalogSuggestions />} />
             <Route path="settings" element={<AdminSettings />} />
             <Route path="orders" element={<OrdersList />} />
             <Route path="razorpay-transactions" element={<RazorpayTransactions />} />
