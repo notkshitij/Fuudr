@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import AdaptiveVideo from '../../components/AdaptiveVideo';
 import { supabase } from '../../supabaseClient';
+import { MoveToPendingModal } from './components/MoveToPendingModal';
 
 const STATUS_TABS = ['pending', 'approved', 'rejected'];
 
@@ -99,6 +100,7 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
   // Misc action states
   const [workingAction, setWorkingAction] = useState(null);
   const [copiedUserId, setCopiedUserId] = useState(false);
+  const [confirmPendingOpen, setConfirmPendingOpen] = useState(false);
 
   const partnerBoxRef = useRef(null);
   const dishBoxRef = useRef(null);
@@ -927,7 +929,7 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
                 <button
                   type="button"
                   disabled={isWorking}
-                  onClick={() => runAction('pending')}
+                  onClick={() => setConfirmPendingOpen(true)}
                   className="inline-flex items-center gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
                 >
                   {workingAction === 'pending' ? (
@@ -942,6 +944,18 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
           </div>
         )}
       </div>
+
+      <MoveToPendingModal
+        open={confirmPendingOpen}
+        title="Move suggestion to Pending?"
+        description={`"${row.dish_name || 'This suggestion'}" (${row.restaurant_name || 'Unknown restaurant'}) will be moved back to Pending along with its linked video.`}
+        loading={workingAction === 'pending'}
+        onCancel={() => setConfirmPendingOpen(false)}
+        onConfirm={async () => {
+          await runAction('pending');
+          setConfirmPendingOpen(false);
+        }}
+      />
     </article>
   );
 }

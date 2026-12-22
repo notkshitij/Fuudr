@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AdaptiveVideo from '../../components/AdaptiveVideo';
 import { Check, X, RefreshCw, RotateCcw } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import { MoveToPendingModal } from './components/MoveToPendingModal';
 
 function ReviewVideo({ url, poster }) {
   return <AdaptiveVideo src={url} poster={poster || undefined} controls preload="metadata" className="w-full md:w-40 aspect-[9/16] object-cover rounded-lg bg-black shrink-0" />;
@@ -13,6 +14,7 @@ export default function VideoApprovals() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [working, setWorking] = useState(null);
+  const [confirmPendingRow, setConfirmPendingRow] = useState(null);
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -51,10 +53,23 @@ export default function VideoApprovals() {
           <div className="text-xs text-slate-400 mt-1 break-all">User ID: {row.user_id || 'Unknown'}</div>
           <div className="flex flex-wrap gap-2 mt-5">
             {status !== 'approved' && <button disabled={working === row.id} onClick={() => decide(row.id, 'approved')} className="inline-flex items-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg disabled:opacity-50"><Check size={16}/>Approve</button>}
-            {status === 'approved' && <button disabled={working === row.id} onClick={() => decide(row.id, 'pending')} className="inline-flex items-center gap-2 px-4 py-2 border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg disabled:opacity-50"><RotateCcw size={16}/>Move to Pending</button>}
+            {status === 'approved' && <button disabled={working === row.id} onClick={() => setConfirmPendingRow(row)} className="inline-flex items-center gap-2 px-4 py-2 border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 rounded-lg disabled:opacity-50"><RotateCcw size={16}/>Move to Pending</button>}
             {status !== 'rejected' && <button disabled={working === row.id} onClick={() => decide(row.id, 'rejected')} className="inline-flex items-center gap-2 px-4 py-2 border border-red-200 text-red-700 rounded-lg disabled:opacity-50"><X size={16}/>Reject</button>}
           </div>
         </div>
       </article>)}</div>}
+    <MoveToPendingModal
+      open={Boolean(confirmPendingRow)}
+      title="Move video to Pending?"
+      description={`"${confirmPendingRow?.dish_name || 'This video'}" will be moved back to Pending for review.`}
+      loading={Boolean(confirmPendingRow) && working === confirmPendingRow.id}
+      onCancel={() => setConfirmPendingRow(null)}
+      onConfirm={async () => {
+        if (!confirmPendingRow) return;
+        const targetId = confirmPendingRow.id;
+        await decide(targetId, 'pending');
+        setConfirmPendingRow(null);
+      }}
+    />
   </main>;
 }
