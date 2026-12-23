@@ -37,7 +37,7 @@ export default function RestaurantLayout() {
   const base = `/adminfuudr/restaurants/${id}`;
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans text-slate-900 lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+    <div className="admin-page min-h-screen bg-slate-50 font-sans text-slate-900 lg:grid lg:grid-cols-[12.5rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
 
       {/* ── Top Header ── */}
       <header className="lg:col-span-2 sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-slate-200/80">
