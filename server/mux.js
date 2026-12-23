@@ -13,9 +13,9 @@ export const getMuxAdmin = () => {
   });
 };
 
-export const getVideoPartner = async (authorization, restaurantId) => {
+const getAuthenticatedClient = async authorization => {
   const token = authorization?.startsWith('Bearer ') ? authorization.slice(7) : '';
-  if (!token) return { status: 401, error: 'Please sign in again before managing videos.' };
+  if (!token) return { status: 401, error: 'Please sign in again.' };
 
   const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
   const supabase = createClient(supabaseUrl(), key, {
@@ -23,12 +23,26 @@ export const getVideoPartner = async (authorization, restaurantId) => {
     global: { headers: { Authorization: `Bearer ${token}` } },
   });
   const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-  if (authError || !user) return { status: 401, error: 'Please sign in again before managing videos.' };
+  if (authError || !user) return { status: 401, error: 'Please sign in again.' };
+  return { supabase, user };
+};
+
+export const requireSuperAdmin = async authorization => {
+  const auth = await getAuthenticatedClient(authorization);
+  if (auth.status) return auth;
+  if (!auth.user.email_confirmed_at || !(await isSuperAdmin(auth.supabase, auth.user))) {
+    return { status: 403, error: 'Super Admin access is required.' };
+  }
+  return auth;
+};
+
+export const getVideoPartner = async (authorization, restaurantId) => {
+  const auth = restaurantId === null
+    ? await getAuthenticatedClient(authorization)
+    : await requireSuperAdmin(authorization);
+  if (auth.status) return auth;
   if (restaurantId !== null) {
     if (!isUploadId(restaurantId)) return { status: 400, error: 'A valid restaurant is required.' };
-    if (!user.email_confirmed_at || !(await isSuperAdmin(supabase, user))) {
-      return { status: 403, error: 'Super admin access is required to manage videos for this restaurant.' };
-    }
     const { data: restaurant, error } = await getMuxAdmin().from('partners')
       .select('id').eq('id', restaurantId).maybeSingle();
     if (error) throw error;
@@ -36,7 +50,7 @@ export const getVideoPartner = async (authorization, restaurantId) => {
     return { partnerId: restaurant.id };
   }
 
-  const { data: partner, error } = await supabase.rpc('get_my_partner').maybeSingle();
+  const { data: partner, error } = await auth.supabase.rpc('get_my_partner').maybeSingle();
   if (error) throw error;
   if (!partner?.id) return { status: 403, error: 'A partner profile is required to manage videos.' };
   return { partnerId: partner.id };

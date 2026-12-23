@@ -1,14 +1,15 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
+import AddRestaurantDialog from './AddRestaurantDialog';
 import {
   Store,
+  Plus,
   Search,
   RefreshCw,
   Phone,
   Mail,
   MapPin,
-  Clock,
   GraduationCap,
   Star,
   CheckCircle2,
@@ -18,13 +19,34 @@ import {
   Building2
 } from 'lucide-react';
 
+function RestaurantLogo({ url, name }) {
+  const [failed, setFailed] = useState(false);
+
+  if (!url?.trim() || failed) {
+    return (
+      <div aria-hidden="true" className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white font-black text-lg shrink-0 shadow-sm">
+        {name?.trim().charAt(0).toUpperCase() || 'R'}
+      </div>
+    );
+  }
+
+  return (
+    <img
+      src={url}
+      alt=""
+      onError={() => setFailed(true)}
+      className="w-12 h-12 rounded-xl object-cover border border-slate-100 shadow-sm shrink-0 bg-white"
+    />
+  );
+}
+
 export default function RestaurantsList() {
   const navigate = useNavigate();
+  const addDialog = useRef(null);
   const [restaurants, setRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all'); // 'all', 'poornima', 'regular', 'open'
-  const [updatingId, setUpdatingId] = useState(null);
 
   const fetchRestaurants = async () => {
     try {
@@ -67,52 +89,6 @@ export default function RestaurantsList() {
     return () => supabase.removeChannel(sub);
   }, []);
 
-  // Quick toggle is_poornima from Super Admin
-  const handleTogglePoornima = async (partner) => {
-    const newValue = !partner.is_poornima;
-    setUpdatingId(partner.id);
-    try {
-      const { error } = await supabase
-        .from('partners')
-        .update({ is_poornima: newValue })
-        .eq('id', partner.id);
-
-      if (error) throw error;
-
-      setRestaurants(prev =>
-        prev.map(r => (r.id === partner.id ? { ...r, is_poornima: newValue } : r))
-      );
-    } catch (err) {
-      console.error('Failed to toggle is_poornima:', err);
-      alert(err.message || 'Failed to update Poornima campus status');
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
-  // Quick toggle is_open from Super Admin
-  const handleToggleOpen = async (partner) => {
-    const newValue = partner.is_open === false ? true : false;
-    setUpdatingId(partner.id);
-    try {
-      const { error } = await supabase
-        .from('partners')
-        .update({ is_open: newValue })
-        .eq('id', partner.id);
-
-      if (error) throw error;
-
-      setRestaurants(prev =>
-        prev.map(r => (r.id === partner.id ? { ...r, is_open: newValue } : r))
-      );
-    } catch (err) {
-      console.error('Failed to toggle open status:', err);
-      alert(err.message || 'Failed to update open status');
-    } finally {
-      setUpdatingId(null);
-    }
-  };
-
   const counts = useMemo(() => {
     const total = restaurants.length;
     const poornima = restaurants.filter(r => r.is_poornima).length;
@@ -145,40 +121,48 @@ export default function RestaurantsList() {
   }, [restaurants, filterType, search]);
 
   return (
-    <div className="font-outfit space-y-6">
+    <div className="font-outfit space-y-4 sm:space-y-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">Restaurants</h1>
+        <button
+          type="button"
+          onClick={() => addDialog.current.showModal()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-orange-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-orange-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-orange-600"
+        >
+          <Plus size={16} aria-hidden="true" />
+          Add Restaurant
+        </button>
+      </header>
+      <AddRestaurantDialog
+        dialogRef={addDialog}
+        onAdded={() => {
+          setSearch('');
+          setFilterType('all');
+          fetchRestaurants();
+        }}
+      />
 
-
-
-      {/* ── Stat Cards ── */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-white rounded-2xl border border-slate-100 p-5 flex flex-col gap-3 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-              <Store size={20} />
-            </div>
-            <span className="text-xs font-bold text-slate-400">Total Outlets</span>
+      <dl className="grid grid-cols-2 gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:gap-3 sm:px-4">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600 sm:size-10">
+            <Store size={18} aria-hidden="true" />
           </div>
           <div>
-            <p className="text-2xl font-black text-slate-900">{loading ? '—' : counts.total}</p>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">Registered Partners</p>
+            <dt className="text-xs font-semibold text-slate-600">Registered Partners</dt>
+            <dd className="text-xl font-black tabular-nums text-slate-900 sm:text-2xl">{loading ? '—' : counts.total}</dd>
           </div>
         </div>
 
-
-        <div className="bg-white rounded-2xl border border-emerald-100 p-5 flex flex-col gap-3 shadow-sm">
-          <div className="flex items-center justify-between">
-            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle2 size={20} />
-            </div>
-            <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">Accepting Orders</span>
+        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:gap-3 sm:px-4">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 sm:size-10">
+            <CheckCircle2 size={18} aria-hidden="true" />
           </div>
           <div>
-            <p className="text-2xl font-black text-emerald-600">{loading ? '—' : counts.open}</p>
-            <p className="text-xs font-semibold text-slate-500 mt-0.5">Currently Open</p>
+            <dt className="text-xs font-semibold text-slate-600">Currently Open</dt>
+            <dd className="text-xl font-black tabular-nums text-emerald-700 sm:text-2xl">{loading ? '—' : counts.open}</dd>
           </div>
         </div>
-
-      </div>
+      </dl>
 
       {/* ── Filters & Search ── */}
       <div className="flex flex-col sm:flex-row gap-3">
@@ -261,14 +245,10 @@ export default function RestaurantsList() {
                   <th className="px-5 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-wider">Restaurant</th>
                   <th className="px-5 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-wider">Owner & Contact</th>
                   <th className="px-5 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-wider">Address & Location</th>
-                  <th className="px-5 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-wider">Operating Hours</th>
-                  <th className="px-5 py-3.5 text-[11px] font-black text-slate-400 uppercase tracking-wider text-center">Live Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filtered.map(partner => {
-                  const isUpdating = updatingId === partner.id;
-                  const isOpen = partner.is_open !== false;
                   const isSuspended = Boolean(partner.is_temporarily_suspended);
                   return (
                     <tr
@@ -291,17 +271,11 @@ export default function RestaurantsList() {
                       {/* Restaurant Info */}
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          {partner.logo_url ? (
-                            <img
-                              src={partner.logo_url}
-                              alt={partner.restaurant_name}
-                              className="w-12 h-12 rounded-xl object-cover border border-slate-100 shadow-sm shrink-0 bg-white"
-                            />
-                          ) : (
-                            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-400 to-orange-600 flex items-center justify-center text-white font-black text-lg shrink-0 shadow-sm">
-                              {partner.restaurant_name?.charAt(0) || 'R'}
-                            </div>
-                          )}
+                          <RestaurantLogo
+                            key={partner.logo_url}
+                            url={partner.logo_url}
+                            name={partner.restaurant_name}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-slate-900 text-sm">{partner.restaurant_name}</span>
@@ -365,40 +339,6 @@ export default function RestaurantsList() {
                             <MapPin size={11} /> View on Map <ExternalLink size={10} />
                           </a>
                         )}
-                      </td>
-
-                      {/* Operating Hours */}
-                      <td className="px-5 py-4 whitespace-nowrap">
-                        <div className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                          <Clock size={12} className="text-slate-400" />
-                          {partner.opening_time && partner.closing_time ? (
-                            <span>{partner.opening_time} - {partner.closing_time}</span>
-                          ) : (
-                            <span className="text-slate-400">Not configured</span>
-                          )}
-                        </div>
-                        {partner.operating_days && partner.operating_days.length > 0 && (
-                          <div className="text-[11px] text-slate-400 mt-0.5">
-                            {partner.operating_days.length === 7 ? 'All 7 Days' : `${partner.operating_days.length} days/week`}
-                          </div>
-                        )}
-                      </td>
-
-                      {/* Live Open/Closed Status */}
-                      <td className="px-5 py-4 whitespace-nowrap text-center">
-                        <button
-                          type="button"
-                          disabled={isUpdating}
-                          onClick={event => { event.stopPropagation(); handleToggleOpen(partner); }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${isOpen
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
-                            : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                            } ${isUpdating ? 'opacity-50' : ''}`}
-                          title="Click to toggle restaurant open/closed status"
-                        >
-                          <span className={`w-2 h-2 rounded-full ${isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-                          {isOpen ? 'Open' : 'Closed'}
-                        </button>
                       </td>
 
                     </tr>

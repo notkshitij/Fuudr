@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
@@ -22,6 +22,7 @@ function createSessionToken() {
  * forces a selection from Google so lat/lng is always captured.
  */
 const AddressAutocomplete = ({
+  id,
   value,
   onSelect,
   onError,
@@ -29,12 +30,14 @@ const AddressAutocomplete = ({
   required = false,
 }) => {
   const [inputValue, setInputValue] = useState(value || '');
+  const [searchStatus, setSearchStatus] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const [isConfirmed, setIsConfirmed] = useState(Boolean(value));
   const sessionTokenRef = useRef(createSessionToken());
   const debounceRef = useRef(null);
+  const requestRef = useRef(null);
   const wrapperRef = useRef(null);
 
   useEffect(() => {
@@ -44,7 +47,11 @@ const AddressAutocomplete = ({
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      clearTimeout(debounceRef.current);
+      requestRef.current?.abort();
+    };
   }, []);
 
   const fetchSuggestions = useCallback(async (query) => {
@@ -52,12 +59,15 @@ const AddressAutocomplete = ({
       setSuggestions([]);
       return;
     }
+    const controller = new AbortController();
+    requestRef.current = controller;
     setLoading(true);
     try {
       const res = await fetch(
         `https://places.googleapis.com/v1/places:autocomplete`,
         {
           method: 'POST',
+          signal: controller.signal,
           headers: {
             'Content-Type': 'application/json',
             'X-Goog-Api-Key': GOOGLE_MAPS_API_KEY,
@@ -71,22 +81,32 @@ const AddressAutocomplete = ({
         }
       );
       const data = await res.json();
-      if (data.suggestions) {
+      if (controller.signal.aborted) return;
+      if (!res.ok) throw new Error('Address suggestions are unavailable.');
+      if (data.suggestions?.length) {
         setSuggestions(data.suggestions);
         setShowDropdown(true);
       } else {
         setSuggestions([]);
+        setSearchStatus('No addresses found. Try adding the area or city.');
       }
-    } catch (err) {
-      console.error('Places autocomplete error:', err);
-      setSuggestions([]);
+    } catch {
+      if (!controller.signal.aborted) {
+        setSuggestions([]);
+        setSearchStatus('Google Maps search is unavailable. Try again.');
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, []);
 
   const handleChange = (e) => {
     const val = e.target.value;
+    requestRef.current?.abort();
+    setLoading(false);
+    setSuggestions([]);
+    setShowDropdown(false);
+    setSearchStatus('');
     setInputValue(val);
     setIsConfirmed(false);
     onSelect({ address: '', latitude: null, longitude: null, placeId: null });
@@ -99,6 +119,9 @@ const AddressAutocomplete = ({
     const placeId = suggestion.placePrediction.placeId;
     const description = suggestion.placePrediction.text.text;
 
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
     setInputValue(description);
     setShowDropdown(false);
     setSuggestions([]);
@@ -108,6 +131,7 @@ const AddressAutocomplete = ({
       const res = await fetch(
         `https://places.googleapis.com/v1/places/${placeId}?sessionToken=${sessionTokenRef.current}`,
         {
+          signal: controller.signal,
           headers: {
             'X-Goog-Api-Key': GOOGLE_MAPS_API_KEY,
             'X-Goog-FieldMask': 'location,formattedAddress,googleMapsUri,rating,userRatingCount',
@@ -116,11 +140,13 @@ const AddressAutocomplete = ({
       );
       const data = await res.json();
 
+      if (controller.signal.aborted) return;
       if (!res.ok) {
         throw new Error(data?.error?.message || 'Google could not load this restaurant.');
       }
 
       if (data.location) {
+        setInputValue(data.formattedAddress || description);
         setIsConfirmed(true);
         const lat = data.location.latitude;
         const lng = data.location.longitude;
@@ -138,11 +164,12 @@ const AddressAutocomplete = ({
         throw new Error('Google did not return location details for this selection.');
       }
     } catch (err) {
-      console.error('Place details error:', err);
+      if (controller.signal.aborted) return;
       setIsConfirmed(false);
+      setSearchStatus('Could not load this address. Search again to retry.');
       onError?.(err.message || 'Failed to load restaurant details from Google.');
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
       // New session token for the next search (session ends after Place Details call)
       sessionTokenRef.current = createSessionToken();
     }
@@ -153,6 +180,7 @@ const AddressAutocomplete = ({
       <div className="relative flex items-center">
         <MapPin className="absolute left-3 text-slate-400 pointer-events-none" size={17} />
         <input
+          id={id}
           type="text"
           value={inputValue}
           onChange={handleChange}
@@ -172,7 +200,8 @@ const AddressAutocomplete = ({
         )}
       </div>
 
-      {!isConfirmed && inputValue.length > 0 && (
+      {searchStatus && <p role="status" className="mt-1.5 text-xs text-amber-700">{searchStatus}</p>}
+      {!searchStatus && !isConfirmed && inputValue.trim().length >= 3 && (
         <p className="mt-1.5 text-xs text-amber-600">
           Please select an address from the suggestions list below.
         </p>
@@ -193,6 +222,7 @@ const AddressAutocomplete = ({
               </span>
             </button>
           ))}
+          <p className="px-4 py-2 text-right text-xs text-slate-600" translate="no">Google Maps</p>
         </div>
       )}
     </div>
