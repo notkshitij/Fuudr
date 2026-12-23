@@ -37,6 +37,8 @@ const draftFrom = row => ({
   latitude: row.latitude != null ? String(row.latitude) : '',
   longitude: row.longitude != null ? String(row.longitude) : '',
   maps_url: row.maps_url || '',
+  suggested_price: row.suggested_price != null ? String(row.suggested_price) : '',
+  category_id: row.category_id || '',
 });
 
 const escapeLike = value => value.replace(/[%_\\]/g, '\\$&');
@@ -48,6 +50,10 @@ function validateDraft(draft) {
   const restaurantName = draft.restaurant_name.trim();
   const dishName = draft.dish_name.trim();
   const mapsUrl = draft.maps_url.trim();
+  const priceRaw = draft.suggested_price.trim();
+  if (priceRaw && (!/^\d+(?:\.\d{1,2})?$/.test(priceRaw) || Number(priceRaw) <= 0 || Number(priceRaw) > 99999999.99)) {
+    throw new Error('Enter a price greater than ₹0 with up to two decimals, or leave it blank.');
+  }
   const latRaw = draft.latitude.trim();
   const lngRaw = draft.longitude.trim();
 
@@ -79,7 +85,7 @@ function validateDraft(draft) {
   };
 }
 
-function CatalogSuggestionCard({ row, status, onReload, onError }) {
+function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
   const [draft, setDraft] = useState(() => draftFrom(row));
   const [isEditing, setIsEditing] = useState(false);
   const [partnerMode, setPartnerMode] = useState(row.existing_partner_id ? 'existing' : 'new');
@@ -176,7 +182,7 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
       try {
         const { data, error: dishError } = await supabase
           .from('menu_items')
-          .select('id,name,category_name,price')
+          .select('id,name,category_id,category_name,price')
           .eq('partner_id', partnerId)
           .order('name', { ascending: true })
           .limit(200);
@@ -314,7 +320,7 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
 
   const selectDish = dish => {
     setChosenDish(dish);
-    setDraft(current => ({ ...current, dish_name: dish.name }));
+    setDraft(current => ({ ...current, dish_name: dish.name, category_id: dish.category_id || current.category_id }));
     setDishDropdownOpen(false);
   };
 
@@ -350,12 +356,22 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
       p_existing_partner_id: partnerMode === 'existing' ? chosenPartner?.id || row.existing_partner_id || null : null,
     });
     if (saveError) throw saveError;
+    const { error: menuError } = await supabase.rpc('admin_set_catalog_suggestion_menu_details', {
+      p_suggestion_id: row.id,
+      p_suggested_price: draft.suggested_price.trim() ? Number(draft.suggested_price) : null,
+      p_category_id: draft.category_id || null,
+    });
+    if (menuError) throw menuError;
   };
 
   const runAction = async action => {
     setWorkingAction(action);
     onError('');
     try {
+      if (action === 'approved' && !chosenDish && !draft.category_id) {
+        openEdit();
+        throw new Error('Choose a dish category before approving a new menu item.');
+      }
       if (action === 'save' || (action === 'approved' && isEditing)) {
         await saveChanges();
       }
@@ -429,7 +445,8 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
                   <Store size={15} className="shrink-0 text-slate-400" />
                   <span>{row.restaurant_name || 'Unknown restaurant'}</span>
                 </p>
-                <p className={`flex items-start gap-2 ${row.address ? 'text-slate-600' : 'italic text-slate-400'}`}>
+                <p className="text-xs text-slate-500">{row.category_name || 'Category not chosen'}{row.suggested_price != null ? ` · Suggested price ₹${row.suggested_price}` : ' · No price suggested'}</p>
+              <p className={`flex items-start gap-2 ${row.address ? 'text-slate-600' : 'italic text-slate-400'}`}>
                   <MapPin size={15} className="mt-0.5 shrink-0 text-slate-400" />
                   <span>{row.address || 'No address supplied'}</span>
                 </p>
@@ -770,6 +787,18 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
                 )}
               </div>
 
+              <label className="block text-xs font-semibold text-slate-600">
+                Suggested dish price (optional)
+                <input inputMode="decimal" value={draft.suggested_price} placeholder="₹ Price" onChange={event => setDraft(current => ({ ...current, suggested_price: event.target.value }))} className={inputClass} />
+              </label>
+              <label className="block text-xs font-semibold text-slate-600">
+                Dish category
+                <select value={draft.category_id} onChange={event => setDraft(current => ({ ...current, category_id: event.target.value }))} disabled={Boolean(chosenDish)} className={inputClass}>
+                  <option value="">Choose a category</option>
+                  {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+                {chosenDish && <span className="mt-1 block text-[11px] font-normal text-slate-500">The existing menu item's category will be kept.</span>}
+              </label>
               {[
                 ['address', 'Address', 'Full street address'],
                 ['maps_url', 'Google Maps URL', 'https://maps.google.com/...'],
@@ -963,8 +992,19 @@ function CatalogSuggestionCard({ row, status, onReload, onError }) {
 export default function CatalogSuggestions() {
   const [status, setStatus] = useState('pending');
   const [rows, setRows] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    supabase.from('dish_categories').select('id,name').order('name').then(({ data, error: categoryError }) => {
+      if (!active) return;
+      if (categoryError) setError(categoryError.message);
+      else setCategories(data || []);
+    });
+    return () => { active = false; };
+  }, []);
 
   const fetchSuggestions = useCallback(async targetStatus => {
     const { data, error: loadError } = await supabase.rpc('admin_review_catalog_suggestions', {
@@ -1103,6 +1143,7 @@ export default function CatalogSuggestions() {
         <div className="grid gap-4">
           {rows.map(row => (
             <CatalogSuggestionCard
+                categories={categories}
               key={row.id}
               row={row}
               status={status}
