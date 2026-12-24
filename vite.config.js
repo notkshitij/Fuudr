@@ -13,7 +13,7 @@ const localApi = () => ({
       try {
         const url = new URL(req.url || '/', 'http://localhost')
         const endpoint = url.pathname.replace(/^\//, '')
-        if (!['admin-add-restaurant', 'admin-delete-restaurant', 'admin-publish-reel', 'resolve-maps-link', 'dish-video', 'mux-video', 'mux-webhook', 'bunny-video', 'cloudinary-signature', 'notify-order'].includes(endpoint)) {
+        if (!['admin-add-restaurant', 'admin-delete-restaurant', 'admin-delete-catalog-suggestion', 'admin-publish-reel', 'resolve-maps-link', 'dish-video', 'mux-video', 'mux-webhook', 'bunny-video', 'cloudinary-signature', 'notify-order'].includes(endpoint)) {
           next()
           return
         }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Clock,
@@ -14,6 +15,7 @@ import {
   Save,
   Search,
   Store,
+  Trash2,
   User,
   UtensilsCrossed,
   X,
@@ -110,6 +112,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
   const [workingAction, setWorkingAction] = useState(null);
   const [copiedUserId, setCopiedUserId] = useState(false);
   const [confirmPendingOpen, setConfirmPendingOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
 
   const partnerBoxRef = useRef(null);
   const dishBoxRef = useRef(null);
@@ -135,6 +138,15 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!confirmDeleteOpen) return undefined;
+    const handleKeyDown = event => {
+      if (event.key === 'Escape' && workingAction !== 'delete') setConfirmDeleteOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmDeleteOpen, workingAction]);
 
   const fetchPartners = useCallback(
     async rawQuery => {
@@ -410,6 +422,39 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       await onReload();
     } catch (caught) {
       onError(caught.message || 'Could not save this suggestion.');
+    } finally {
+      setWorkingAction(null);
+    }
+  };
+
+  const deleteSuggestion = async () => {
+    setWorkingAction('delete');
+    onError('');
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) throw new Error('Your admin session has expired.');
+
+      const response = await fetch('/api/admin-delete-catalog-suggestion', {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ suggestionId: row.id }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || 'Could not delete this catalog suggestion.');
+      }
+
+      setConfirmDeleteOpen(false);
+      window.dispatchEvent(new CustomEvent('admin:refresh-review-counts'));
+      await onReload();
+    } catch (caught) {
+      onError(caught.message || 'Could not delete this catalog suggestion.');
+      setConfirmDeleteOpen(false);
     } finally {
       setWorkingAction(null);
     }
@@ -979,68 +1024,79 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
         </div>
 
         {/* Footer Actions */}
-        {(status === 'pending' || status === 'approved') && (
-          <div className="mt-auto pt-4">
-            <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-              {status === 'pending' && (
-                <>
-                  {!isEditing && (
-                    <button
-                      type="button"
-                      disabled={isWorking}
-                      onClick={() => openEdit('existing')}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-50"
-                    >
-                      <Link2 size={15} />
-                      {chosenPartner || row.existing_partner_id ? 'Change restaurant' : 'Link existing'}
-                    </button>
-                  )}
+        <div className="mt-auto pt-4">
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+            {status === 'pending' && (
+              <>
+                {!isEditing && (
                   <button
                     type="button"
                     disabled={isWorking}
-                    onClick={() => runAction('approved')}
-                    className="inline-flex items-center gap-2 rounded-[10px] bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                    onClick={() => openEdit('existing')}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-orange-300 hover:bg-orange-50 hover:text-orange-700 disabled:opacity-50"
                   >
-                    {workingAction === 'approved' ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <Check size={16} />
-                    )}
-                    Approve catalog data
+                    <Link2 size={15} />
+                    {chosenPartner || row.existing_partner_id ? 'Change restaurant' : 'Link existing'}
                   </button>
-                  <button
-                    type="button"
-                    disabled={isWorking}
-                    onClick={() => runAction('rejected')}
-                    className="inline-flex items-center gap-2 rounded-[10px] border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
-                  >
-                    {workingAction === 'rejected' ? (
-                      <Loader2 size={15} className="animate-spin" />
-                    ) : (
-                      <X size={16} />
-                    )}
-                    Reject
-                  </button>
-                </>
-              )}
-              {status === 'approved' && (
+                )}
                 <button
                   type="button"
                   disabled={isWorking}
-                  onClick={() => setConfirmPendingOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
+                  onClick={() => runAction('approved')}
+                  className="inline-flex items-center gap-2 rounded-[10px] bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  {workingAction === 'pending' ? (
+                  {workingAction === 'approved' ? (
                     <Loader2 size={15} className="animate-spin" />
                   ) : (
-                    <RotateCcw size={15} />
+                    <Check size={16} />
                   )}
-                  Move to Pending
+                  Approve catalog data
                 </button>
+                <button
+                  type="button"
+                  disabled={isWorking}
+                  onClick={() => runAction('rejected')}
+                  className="inline-flex items-center gap-2 rounded-[10px] border border-rose-200 bg-white px-4 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                >
+                  {workingAction === 'rejected' ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : (
+                    <X size={16} />
+                  )}
+                  Reject
+                </button>
+              </>
+            )}
+            {status === 'approved' && (
+              <button
+                type="button"
+                disabled={isWorking}
+                onClick={() => setConfirmPendingOpen(true)}
+                className="inline-flex items-center gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:opacity-50"
+              >
+                {workingAction === 'pending' ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <RotateCcw size={15} />
+                )}
+                Move to Pending
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={isWorking}
+              onClick={() => setConfirmDeleteOpen(true)}
+              className="ml-auto inline-flex items-center gap-2 rounded-[10px] border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm font-semibold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+            >
+              {workingAction === 'delete' ? (
+                <Loader2 size={15} className="animate-spin" />
+              ) : (
+                <Trash2 size={15} />
               )}
-            </div>
+              Delete
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       <MoveToPendingModal
@@ -1054,6 +1110,56 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
           setConfirmPendingOpen(false);
         }}
       />
+
+      {confirmDeleteOpen && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[2px]"
+            onMouseDown={event => {
+              if (event.target === event.currentTarget && workingAction !== 'delete') {
+                setConfirmDeleteOpen(false);
+              }
+            }}
+          >
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="delete-suggestion-title"
+              className="font-outfit w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-[12px] bg-rose-50 text-rose-600 ring-1 ring-rose-200">
+                <Trash2 size={18} />
+              </div>
+              <h2 id="delete-suggestion-title" className="text-lg font-bold text-slate-900">
+                Delete catalog suggestion?
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                Permanently delete <strong>{row.dish_name || 'this suggestion'}</strong>
+                {row.restaurant_name ? ` (${row.restaurant_name})` : ''} from the catalog suggestions table? This cannot be undone.
+              </p>
+              <div className="mt-6 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={workingAction === 'delete'}
+                  onClick={() => setConfirmDeleteOpen(false)}
+                  className="rounded-[10px] border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={workingAction === 'delete'}
+                  onClick={deleteSuggestion}
+                  className="inline-flex items-center gap-2 rounded-[10px] bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:opacity-50"
+                >
+                  {workingAction === 'delete' && <Loader2 size={14} className="animate-spin" />}
+                  Delete
+                </button>
+              </div>
+            </section>
+          </div>,
+          document.body
+        )}
     </article>
   );
 }
