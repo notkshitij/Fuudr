@@ -21,6 +21,7 @@ import {
 import AdaptiveVideo from '../../components/AdaptiveVideo';
 import { supabase } from '../../supabaseClient';
 import { MoveToPendingModal } from './components/MoveToPendingModal';
+import { getSwiggyDishSearchUrl } from '../../../shared/deliveryLinks';
 
 const STATUS_TABS = ['pending', 'approved', 'rejected'];
 
@@ -142,7 +143,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
         const trimmed = (rawQuery || '').trim();
         let query = supabase
           .from('partners')
-          .select('id,restaurant_name,address,latitude,longitude,google_map_link')
+          .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
           .order('restaurant_name', { ascending: true })
           .limit(20);
         if (trimmed) {
@@ -156,7 +157,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
         if (trimmed && (!data || data.length === 0)) {
           const { data: fallbackData, error: fallbackError } = await supabase
             .from('partners')
-            .select('id,restaurant_name,address,latitude,longitude,google_map_link')
+            .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
             .order('created_at', { ascending: false })
             .limit(20);
           if (!fallbackError) {
@@ -219,7 +220,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       try {
         const { data, error: partnerError } = await supabase
           .from('partners')
-          .select('id,restaurant_name,address,latitude,longitude,google_map_link')
+          .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
           .eq('id', partnerId)
           .maybeSingle();
         if (!partnerError && data) {
@@ -816,16 +817,55 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
                 </select>
                 {chosenDish && <span className="mt-1 block text-[11px] font-normal text-slate-500">The existing menu item's category will be kept.</span>}
               </label>
-              <fieldset className="space-y-2">
+              <fieldset className="space-y-2 sm:col-span-2">
                 <legend className="text-xs font-semibold text-slate-600">Order Online availability</legend>
                 <div className="flex flex-wrap gap-4">
                   {[['is_on_zomato', 'Zomato'], ['is_on_swiggy', 'Swiggy']].map(([field, label]) => (
-                    <label key={field} className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                    <label key={field} className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
                       <input type="checkbox" checked={draft[field]} onChange={event => setDraft(current => ({ ...current, [field]: event.target.checked }))} className="h-4 w-4 accent-orange-500" />
                       {label}
                     </label>
                   ))}
                 </div>
+                {draft.is_on_swiggy && (() => {
+                  const previewUrl = getSwiggyDishSearchUrl(
+                    partnerMode === 'existing' ? chosenPartner?.swiggy_restaurant_url : '',
+                    draft.dish_name
+                  );
+                  return (
+                    <div className="mt-2 rounded-[10px] border border-slate-200 bg-white p-3 text-xs">
+                      <p className="mb-1 font-semibold text-slate-700">Swiggy link preview</p>
+                      {previewUrl ? (
+                        <a
+                          href={previewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex flex-wrap items-center gap-1 break-all font-medium text-orange-600 underline underline-offset-2 hover:text-orange-700"
+                        >
+                          <span>{previewUrl}</span>
+                          <ExternalLink size={12} className="shrink-0" />
+                        </a>
+                      ) : !activePartnerId ? (
+                        <p className="text-slate-500">
+                          Link an existing restaurant with a valid Swiggy link to preview its dish search.
+                        </p>
+                      ) : (
+                        <p className="text-slate-500">
+                          Enter a dish name and save a valid Swiggy restaurant link in{' '}
+                          <a
+                            href={`/adminfuudr/restaurants/${activePartnerId}/settings`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-semibold text-orange-600 underline hover:text-orange-700"
+                          >
+                            Edit Restaurant
+                          </a>{' '}
+                          to preview its search.
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
               </fieldset>
               {partnerMode === 'new' && [
                 ['address', 'Address', 'Full street address'],

@@ -28,6 +28,7 @@ import { uploadToCloudinary } from '../../../utils/cloudinary';
 import { deleteBunnyVideo } from '../../../utils/bunnyStream';
 import { deleteMuxVideo, discardMuxUpload, uploadVideoToMux } from '../../../utils/muxVideo';
 import AdaptiveVideo from '../../../components/AdaptiveVideo';
+import { getSwiggyDishSearchUrl } from '../../../../shared/deliveryLinks';
 
 async function cleanUpReelVideos(reels, provider, deleteVideo) {
   const deletions = await Promise.allSettled((reels || [])
@@ -47,20 +48,6 @@ function getMenuVideo(item) {
   const selected = reels.find(reel => reel.id === item.menu_reel_id);
   if (selected) return selected;
   return reels.reduce((first, reel) => !first || compareReelDates(reel, first) > 0 ? reel : first, null);
-}
-
-function getSwiggyDishSearchUrl(restaurantUrl, dishName) {
-  const name = dishName.trim();
-  if (!restaurantUrl || !name) return '';
-  try {
-    const parsed = new URL(restaurantUrl);
-    if (!['swiggy.com', 'www.swiggy.com'].includes(parsed.hostname)) return '';
-    const restaurantId = /^\/menu\/(\d+)(?:\/|$)/.exec(parsed.pathname)?.[1]
-      ?? /-rest(\d+)(?:\/|$)/.exec(parsed.pathname)?.[1];
-    return restaurantId ? `https://www.swiggy.com/menu/${restaurantId}?query=${encodeURIComponent(name)}` : '';
-  } catch {
-    return '';
-  }
 }
 
 const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
