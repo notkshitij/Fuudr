@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
 import { Buffer } from 'node:buffer'
+import { stat } from 'node:fs/promises'
 import process from 'node:process'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -12,13 +13,16 @@ const localApi = () => ({
       try {
         const url = new URL(req.url || '/', 'http://localhost')
         const endpoint = url.pathname.replace(/^\//, '')
-        if (!['dish-video', 'mux-video', 'mux-webhook', 'bunny-video', 'cloudinary-signature', 'notify-order'].includes(endpoint)) {
+        if (!['admin-add-restaurant', 'admin-delete-restaurant', 'admin-publish-reel', 'dish-video', 'mux-video', 'mux-webhook', 'bunny-video', 'cloudinary-signature', 'notify-order'].includes(endpoint)) {
           next()
           return
         }
 
         // Vite runs bundled config from .vite-temp, outside the project API directory.
-        const moduleUrl = pathToFileURL(resolve(server.config.root, 'api', endpoint + '.js'))
+        const handlerPath = resolve(server.config.root, 'api', endpoint + '.js')
+        const moduleUrl = pathToFileURL(handlerPath)
+        // Reload edited handlers because native imports are cached outside Vite.
+        moduleUrl.searchParams.set('mtime', String((await stat(handlerPath)).mtimeMs))
         const { default: handler, POST } = await import(moduleUrl.href)
         const chunks = []
         for await (const chunk of req) chunks.push(chunk)

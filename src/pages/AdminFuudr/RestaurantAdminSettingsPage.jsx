@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Ban, Loader2, RotateCcw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Ban, Loader2, RotateCcw, Trash2 } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import Settings from '../Partner/Dashboard/Settings';
 
 export default function RestaurantAdminSettings() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const deleteDialog = useRef(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const [restaurant, setRestaurant] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -115,6 +119,34 @@ export default function RestaurantAdminSettings() {
     }
   };
 
+  const deleteRestaurant = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Please sign in again to delete this restaurant.');
+
+      const response = await fetch('/api/admin-delete-restaurant', {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ restaurantId: id }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error || 'Unable to delete this restaurant.');
+      }
+      navigate('/adminfuudr/restaurants', { replace: true });
+    } catch (error) {
+      setDeleteError(error.message);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -219,6 +251,49 @@ export default function RestaurantAdminSettings() {
         onUserUpdated={(updated) => setRestaurant((prev) => ({ ...prev, ...updated }))}
         showChangePassword={false}
       />
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-white p-5">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Delete restaurant</h2>
+          <p className="mt-1 text-sm text-slate-600">Permanently remove this restaurant from Fuudr.</p>
+        </div>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-xl border border-rose-200 px-4 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50"
+          onClick={() => {
+            setDeleteError('');
+            deleteDialog.current.showModal();
+          }}
+        >
+          <Trash2 size={16} aria-hidden="true" /> Delete Restaurant
+        </button>
+      </section>
+
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="delete-restaurant-title"
+        aria-describedby="delete-restaurant-description"
+        onCancel={event => { if (deleting) event.preventDefault(); }}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-950/50"
+      >
+        <h2 id="delete-restaurant-title" className="text-lg font-black text-slate-900">
+          Delete {restaurant.restaurant_name || 'this restaurant'}?
+        </h2>
+        <p id="delete-restaurant-description" className="mt-2 text-sm text-slate-600">
+          This permanently deletes the restaurant and may remove linked records such as reel uploads.
+        </p>
+        {deleteError && <p role="alert" className="mt-3 text-sm text-rose-700">{deleteError}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" autoFocus disabled={deleting} onClick={() => deleteDialog.current.close()}
+            className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold text-slate-600 disabled:opacity-50">
+            Cancel
+          </button>
+          <button type="button" disabled={deleting} onClick={deleteRestaurant}
+            className="rounded-lg bg-rose-700 px-3 py-2 text-sm font-bold text-white hover:bg-rose-800 disabled:opacity-50">
+            {deleting ? 'Deleting…' : 'Permanently delete'}
+          </button>
+        </div>
+      </dialog>
 
       {/* ── Suspension Modal ── */}
       {confirmationAction && (

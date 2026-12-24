@@ -42,12 +42,12 @@ function sendVideo(file, uploadUrl, onProgress) {
   });
 }
 
-export async function uploadVideoToMux(file, { restaurantId, onUploadProgress, onProcessingProgress } = {}) {
+export async function uploadVideoToMux(file, { restaurantId, feedUpload = false, onUploadProgress, onProcessingProgress } = {}) {
   if (!file?.type?.startsWith('video/')) throw new Error('Please select a valid video file.');
   const previousUpload = uploadedFiles.get(file);
   let uploadId = previousUpload?.restaurantId === restaurantId ? previousUpload?.uploadId : undefined;
   if (!uploadId) {
-    const upload = await muxVideoRequest('POST', {}, restaurantId);
+    const upload = await muxVideoRequest('POST', feedUpload ? { feedUpload: '1' } : {}, restaurantId);
     uploadId = upload.uploadId;
     try {
       await sendVideo(file, upload.uploadUrl, onUploadProgress);

@@ -4,7 +4,7 @@ import { getMuxAdmin, getVideoPartner, isMuxId, isUploadId, muxRequest, recordMu
 
 const noContent = () => new Response(null, { status: 204 });
 
-async function createUpload(request, admin, partnerId) {
+async function createUpload(request, admin, partnerId, feedUpload) {
   const isProduction = process.env.NODE_ENV === 'production';
   const defaultOrigins = 'https://fuudr.com,https://www.fuudr.com';
   const devOrigins = isProduction ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000',
@@ -31,7 +31,7 @@ async function createUpload(request, admin, partnerId) {
       method: 'POST',
       body: {
         cors_origin: origin,
-        timeout: 3600,
+        timeout: feedUpload ? 900 : 3600,
         new_asset_settings: {
           playback_policies: ['public'],
           video_quality: 'basic',
@@ -137,7 +137,10 @@ export default {
       );
       if (authError) return Response.json({ error: authError }, { status });
       const admin = getMuxAdmin();
-      if (method === 'POST') return await createUpload(request, admin, partnerId);
+      if (method === 'POST') {
+        const feedUpload = params.has('restaurantId') && params.get('feedUpload') === '1';
+        return await createUpload(request, admin, partnerId, feedUpload);
+      }
 
       const uploadId = params.get('uploadId');
       const assetId = params.get('assetId');

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AdaptiveVideo from '../../components/AdaptiveVideo';
 import { Check, X, RefreshCw, RotateCcw } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
+import { PublishReelDialog } from './components/PublishReelDialog';
 import { MoveToPendingModal } from './components/MoveToPendingModal';
 
 function ReviewVideo({ url, poster }) {
@@ -13,6 +14,7 @@ export default function VideoApprovals() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [working, setWorking] = useState(null);
   const [confirmPendingRow, setConfirmPendingRow] = useState(null);
   const load = useCallback(async () => {
@@ -33,11 +35,19 @@ export default function VideoApprovals() {
     setWorking(null);
   }
   return <main className="p-5 md:p-8 max-w-7xl mx-auto">
-    <div className="flex items-center justify-between gap-4 mb-6">
+    <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div><h1 className="text-2xl font-semibold text-slate-900">Video approvals</h1><p className="text-sm text-slate-500 mt-1">Review videos before they appear in Fuudr.</p></div>
-      <button onClick={load} aria-label="Refresh videos" className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"><RefreshCw size={18}/></button>
+      <div className="flex items-center gap-2">
+        <PublishReelDialog onPublished={() => {
+          setNotice('Video published to the Fuudr feed.');
+          if (status === 'approved') load();
+          else setStatus('approved');
+        }} />
+        <button onClick={load} aria-label="Refresh videos" className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50"><RefreshCw size={18}/></button>
+      </div>
     </div>
     <div className="flex gap-2 mb-6">{['pending', 'approved', 'rejected'].map(value => <button key={value} onClick={() => setStatus(value)} className={`px-4 py-2 rounded-lg text-sm capitalize ${status === value ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{value}</button>)}</div>
+    {notice && <p role="status" className="mb-4 text-sm font-medium text-emerald-700">{notice}</p>}
     {error && <p role="alert" className="text-red-600 mb-4">{error}</p>}
     {loading ? <p className="text-slate-500">Loading videos…</p> : rows.length === 0 ? <p className="text-slate-500">No {status} videos.</p> :
       <div className="grid gap-4">{rows.map(row => <article key={row.id} className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row gap-5">
