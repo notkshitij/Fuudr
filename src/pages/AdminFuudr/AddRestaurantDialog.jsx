@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ChevronDown, ExternalLink, Loader2, MapPin, Store, X } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ExternalLink, Loader2, MapPin, Star, Store, X } from 'lucide-react';
 import { supabase } from '../../supabaseClient';
 import { uploadToCloudinary } from '../../utils/cloudinary';
 import { restaurantTypes } from '../../../shared/restaurantTypes';
@@ -22,6 +22,7 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
   const [uploadedLogo, setUploadedLogo] = useState(null);
   const resolveAbortRef = useRef(null);
   const resolveTimerRef = useRef(null);
+  const nameInputRef = useRef(null);
 
   const trimmedLink = mapsLink.trim();
   const hasLinkInput = trimmedLink.length > 0;
@@ -59,24 +60,26 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
       const normalizedLink = isAllowedGoogleMapsUrl(raw)
         ? raw
         : `https://www.google.com/maps/search/?api=1&query=${directCoords.latitude},${directCoords.longitude}`;
-      setLinkCoords({ ...directCoords, googleMapLink: normalizedLink });
-      setFetchingCoords(false);
+      setLinkCoords({
+        ...directCoords,
+        googleMapLink: normalizedLink,
+        rating: null,
+        totalReviews: null,
+      });
       setCoordError('');
-      return;
-    }
-
-    if (!isAllowedGoogleMapsUrl(raw)) {
+    } else if (!isAllowedGoogleMapsUrl(raw)) {
       setLinkCoords(null);
       setFetchingCoords(false);
       setCoordError('Enter a valid Google Maps link (e.g. maps.app.goo.gl or google.com/maps) or lat, lng.');
       return;
+    } else {
+      setLinkCoords(null);
+      setCoordError('');
     }
 
     const controller = new AbortController();
     resolveAbortRef.current = controller;
-    setLinkCoords(null);
     setFetchingCoords(true);
-    setCoordError('');
 
     resolveTimerRef.current = setTimeout(async () => {
       try {
@@ -92,21 +95,27 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
             Authorization: `Bearer ${session.access_token}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ url: raw }),
+          body: JSON.stringify({
+            url: raw,
+            name: nameInputRef.current?.value?.trim() || '',
+          }),
         });
         const body = await response.json().catch(() => null);
         if (controller.signal.aborted) return;
         if (!response.ok || !isValidCoordinates(body?.latitude, body?.longitude)) {
-          throw new Error(body?.error || 'Could not fetch coordinates from this Google Maps link.');
+          if (directCoords) return;
+          throw new Error(body?.error || 'Could not fetch details from this Google Maps link.');
         }
         setLinkCoords({
           latitude: body.latitude,
           longitude: body.longitude,
           googleMapLink: body.googleMapLink || raw,
+          rating: typeof body.rating === 'number' ? body.rating : null,
+          totalReviews: typeof body.totalReviews === 'number' ? body.totalReviews : null,
         });
         setCoordError('');
       } catch (fetchError) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || directCoords) return;
         setLinkCoords(null);
         setCoordError(fetchError.message || 'Could not fetch coordinates from this Google Maps link.');
       } finally {
@@ -167,6 +176,8 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
           latitude: effectiveLocation.latitude,
           longitude: effectiveLocation.longitude,
           googleMapLink: effectiveLocation.googleMapLink,
+          avgRating: effectiveLocation.rating ?? 0,
+          totalReviews: effectiveLocation.totalReviews ?? 0,
           zomatoUrl: fields.get('zomatoUrl')?.trim() || '',
           swiggyUrl: fields.get('swiggyUrl')?.trim() || '',
           mobile: fields.get('mobile')?.trim() || '',
@@ -229,7 +240,7 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
         <fieldset disabled={saving} className="space-y-3 text-sm font-semibold text-slate-700">
           <label className="block">
             Restaurant name
-            <input name="name" required maxLength={120} className={fieldClass} />
+            <input ref={nameInputRef} name="name" required maxLength={120} className={fieldClass} />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
@@ -314,7 +325,7 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
               {fetchingCoords && (
                 <p role="status" className="flex items-center gap-1.5 text-orange-600">
                   <Loader2 size={12} className="animate-spin" />
-                  Fetching coordinates from Google Maps link…
+                  Fetching coordinates, rating & reviews from Google Maps…
                 </p>
               )}
               {!fetchingCoords && coordError && (
@@ -323,23 +334,38 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
                 </p>
               )}
               {!fetchingCoords && !coordError && hasValidCoords && (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-emerald-800">
-                  <span className="inline-flex items-center gap-1.5">
-                    <CheckCircle2 size={13} className="shrink-0 text-emerald-600" />
-                    Coordinates fetched:{' '}
-                    <span className="font-mono font-bold">
-                      {effectiveLocation.latitude.toFixed(6)}, {effectiveLocation.longitude.toFixed(6)}
+                <div className="space-y-1.5 rounded-[8px] border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-emerald-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <CheckCircle2 size={13} className="shrink-0 text-emerald-600" />
+                      Coordinates fetched:{' '}
+                      <span className="font-mono font-bold">
+                        {effectiveLocation.latitude.toFixed(6)}, {effectiveLocation.longitude.toFixed(6)}
+                      </span>
                     </span>
-                  </span>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${effectiveLocation.latitude},${effectiveLocation.longitude}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold underline hover:text-emerald-950"
-                  >
-                    Verify pin
-                    <ExternalLink size={11} />
-                  </a>
+                    <a
+                      href={`https://www.google.com/maps/search/?api=1&query=${effectiveLocation.latitude},${effectiveLocation.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold underline hover:text-emerald-950"
+                    >
+                      Verify pin
+                      <ExternalLink size={11} />
+                    </a>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs">
+                    {effectiveLocation.rating != null ? (
+                      <>
+                        <Star size={12} className="shrink-0 fill-amber-400 text-amber-500" />
+                        <span className="font-bold text-slate-900">{effectiveLocation.rating.toFixed(1)}</span>
+                        <span className="text-emerald-700">
+                          ({(effectiveLocation.totalReviews ?? 0).toLocaleString()} reviews)
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-emerald-700/80">Rating & review count unavailable from this link.</span>
+                    )}
+                  </div>
                 </div>
               )}
               {!fetchingCoords && !coordError && !hasValidCoords && (
@@ -399,7 +425,7 @@ export default function AddRestaurantDialog({ dialogRef, onAdded }) {
               className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {(saving || fetchingCoords) && <Loader2 size={14} className="animate-spin" />}
-              {saving ? 'Adding…' : fetchingCoords ? 'Fetching coordinates…' : 'Add Restaurant'}
+              {saving ? 'Adding…' : fetchingCoords ? 'Fetching details…' : 'Add Restaurant'}
             </button>
           </div>
         </fieldset>

@@ -34,6 +34,12 @@ export default {
       const googleMapLink = trimmed(input?.googleMapLink);
       const zomatoUrl = trimmed(input?.zomatoUrl);
       const swiggyUrl = trimmed(input?.swiggyUrl);
+      const rawRating = input?.avgRating;
+      const rawReviews = input?.totalReviews;
+      const hasRating = rawRating !== null && rawRating !== undefined && rawRating !== '';
+      const hasReviews = rawReviews !== null && rawReviews !== undefined && rawReviews !== '';
+      const avgRating = hasRating ? Number(rawRating) : 0;
+      const totalReviews = hasReviews ? Number(rawReviews) : 0;
       const validLocation =
         isValidCoordinates(latitude, longitude) &&
         (!googleMapLink || isAllowedGoogleMapsUrl(googleMapLink));
@@ -44,6 +50,12 @@ export default {
       }
       if (!isAllowedPlatformUrl(swiggyUrl, 'swiggy.com')) {
         return Response.json({ error: 'Enter a valid swiggy.com restaurant link.' }, { status: 400 });
+      }
+      if (hasRating && (!Number.isFinite(avgRating) || avgRating < 0 || avgRating > 5)) {
+        return Response.json({ error: 'Rating must be between 0 and 5.' }, { status: 400 });
+      }
+      if (hasReviews && (!Number.isInteger(totalReviews) || totalReviews < 0)) {
+        return Response.json({ error: 'Total reviews must be a whole number.' }, { status: 400 });
       }
 
       if (!name || name.length > 120 || (mobile && !/^(?:\+91)?[0-9]{10}$/.test(mobile)) ||
@@ -65,8 +77,11 @@ export default {
         latitude,
         longitude,
         google_map_link: resolvedMapLink,
+        avg_rating: avgRating,
+        total_reviews: totalReviews,
         zomato_restaurant_url: zomatoUrl || null,
         swiggy_restaurant_url: swiggyUrl || null,
+        catalog_verified: true,
       }).select('id').single();
 
       if (error?.code === '23505') {

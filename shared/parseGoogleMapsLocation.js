@@ -109,3 +109,15 @@ export function extractCoordinatesFromGoogleMaps(rawInput) {
 
   return null;
 }
+
+export function extractPlaceNameFromGoogleMapsUrl(rawUrl) {
+  if (typeof rawUrl !== 'string' || !isAllowedGoogleMapsUrl(rawUrl)) return '';
+  try {
+    const url = new URL(rawUrl.trim());
+    const match = url.pathname.match(/\/maps\/place\/([^/]+)/i);
+    if (!match?.[1]) return '';
+    return decodeURIComponent(match[1].replace(/\+/g, ' ')).trim();
+  } catch {
+    return '';
+  }
+}
