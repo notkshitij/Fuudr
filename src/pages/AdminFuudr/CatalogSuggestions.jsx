@@ -402,6 +402,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
           p_menu_item_id: action === 'pending' ? null : chosenDish?.id || null,
         });
         if (decideError) throw decideError;
+        window.dispatchEvent(new CustomEvent('admin:refresh-review-counts'));
       }
       setIsEditing(false);
       setPartnerDropdownOpen(false);

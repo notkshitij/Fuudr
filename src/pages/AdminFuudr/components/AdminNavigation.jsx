@@ -10,6 +10,8 @@ export function AdminNavigation() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [liveCount, setLiveCount] = useState(0);
+  const [pendingVideosCount, setPendingVideosCount] = useState(0);
+  const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
 
   useEffect(() => {
     const fetchActive = async () => {
@@ -29,6 +31,37 @@ export function AdminNavigation() {
     return () => supabase.removeChannel(sub);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const fetchReviewCounts = async () => {
+      const [reelsRes, suggestionsRes] = await Promise.all([
+        supabase.rpc('admin_review_reels', { review_status: 'pending' }),
+        supabase.rpc('admin_review_catalog_suggestions', { review_status: 'pending' }),
+      ]);
+      if (!active) return;
+      if (!reelsRes.error) setPendingVideosCount((reelsRes.data || []).length);
+      if (!suggestionsRes.error) setPendingSuggestionsCount((suggestionsRes.data || []).length);
+    };
+    fetchReviewCounts();
+
+    const sub = supabase
+      .channel('admin_navbar_reviews')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reels' }, fetchReviewCounts)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'catalog_suggestions' }, fetchReviewCounts)
+      .subscribe();
+
+    const onRefresh = () => { fetchReviewCounts(); };
+    window.addEventListener('admin:refresh-review-counts', onRefresh);
+    window.addEventListener('focus', onRefresh);
+
+    return () => {
+      active = false;
+      window.removeEventListener('admin:refresh-review-counts', onRefresh);
+      window.removeEventListener('focus', onRefresh);
+      supabase.removeChannel(sub);
+    };
+  }, []);
+
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
@@ -45,8 +78,8 @@ export function AdminNavigation() {
     { name: 'Razorpay Transactions', path: '/adminfuudr/razorpay-transactions', icon: CreditCard },
     { name: 'Statistics', path: '/adminfuudr/statistics', icon: BarChart3 },
     { name: 'Restaurants', path: '/adminfuudr/restaurants', icon: Store },
-    { name: 'Video approvals', path: '/adminfuudr/video-approvals', icon: Clapperboard },
-    { name: 'Catalog suggestions', path: '/adminfuudr/catalog-suggestions', icon: Store },
+    { name: 'Video approvals', path: '/adminfuudr/video-approvals', icon: Clapperboard, badge: pendingVideosCount },
+    { name: 'Catalog suggestions', path: '/adminfuudr/catalog-suggestions', icon: Store, badge: pendingSuggestionsCount },
     { name: 'Offers', path: '/adminfuudr/offers', icon: Tag },
     { name: 'Settings', path: '/adminfuudr/settings', icon: Settings },
   ];

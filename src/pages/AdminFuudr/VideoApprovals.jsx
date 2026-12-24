@@ -31,7 +31,10 @@ export default function VideoApprovals() {
     setError('');
     const { error: updateError } = await supabase.rpc('admin_decide_reel', { reel_id: id, decision });
     if (updateError) setError(updateError.message);
-    else await load();
+    else {
+      window.dispatchEvent(new CustomEvent('admin:refresh-review-counts'));
+      await load();
+    }
     setWorking(null);
   }
   return <main className="p-5 md:p-8 max-w-7xl mx-auto">
