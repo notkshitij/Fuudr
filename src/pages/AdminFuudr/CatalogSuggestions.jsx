@@ -39,6 +39,8 @@ const draftFrom = row => ({
   maps_url: row.maps_url || '',
   suggested_price: row.suggested_price != null ? String(row.suggested_price) : '',
   category_id: row.category_id || '',
+  is_on_zomato: row.is_on_zomato === true,
+  is_on_swiggy: row.is_on_swiggy === true,
 });
 
 const escapeLike = value => value.replace(/[%_\\]/g, '\\$&');
@@ -182,7 +184,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       try {
         const { data, error: dishError } = await supabase
           .from('menu_items')
-          .select('id,name,category_id,category_name,price')
+          .select('id,name,category_id,category_name,price,is_on_zomato,is_on_swiggy')
           .eq('partner_id', partnerId)
           .order('name', { ascending: true })
           .limit(200);
@@ -262,6 +264,14 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
     setPartnerMode(nextMode);
     setDishDropdownOpen(false);
     if (nextMode === 'new') {
+      const submitted = draftFrom(row);
+      setDraft(current => ({
+        ...current,
+        address: submitted.address,
+        maps_url: submitted.maps_url,
+        latitude: submitted.latitude,
+        longitude: submitted.longitude,
+      }));
       setChosenPartner(null);
       setChosenDish(null);
       setDishOptions([]);
@@ -320,7 +330,8 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
 
   const selectDish = dish => {
     setChosenDish(dish);
-    setDraft(current => ({ ...current, dish_name: dish.name, category_id: dish.category_id || current.category_id }));
+    setDraft(current => ({ ...current, dish_name: dish.name, category_id: dish.category_id || current.category_id,
+      is_on_zomato: dish.is_on_zomato === true, is_on_swiggy: dish.is_on_swiggy === true }));
     setDishDropdownOpen(false);
   };
 
@@ -362,6 +373,12 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       p_category_id: draft.category_id || null,
     });
     if (menuError) throw menuError;
+    const { error: platformsError } = await supabase.rpc('admin_set_catalog_suggestion_order_platforms', {
+      p_suggestion_id: row.id,
+      p_is_on_zomato: draft.is_on_zomato,
+      p_is_on_swiggy: draft.is_on_swiggy,
+    });
+    if (platformsError) throw platformsError;
   };
 
   const runAction = async action => {
@@ -799,7 +816,18 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
                 </select>
                 {chosenDish && <span className="mt-1 block text-[11px] font-normal text-slate-500">The existing menu item's category will be kept.</span>}
               </label>
-              {[
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-semibold text-slate-600">Order Online availability</legend>
+                <div className="flex flex-wrap gap-4">
+                  {[['is_on_zomato', 'Zomato'], ['is_on_swiggy', 'Swiggy']].map(([field, label]) => (
+                    <label key={field} className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                      <input type="checkbox" checked={draft[field]} onChange={event => setDraft(current => ({ ...current, [field]: event.target.checked }))} className="h-4 w-4 accent-orange-500" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {partnerMode === 'new' && [
                 ['address', 'Address', 'Full street address'],
                 ['maps_url', 'Google Maps URL', 'https://maps.google.com/...'],
                 ['latitude', 'Latitude', '26.88908'],

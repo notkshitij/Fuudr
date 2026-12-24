@@ -49,20 +49,17 @@ function getMenuVideo(item) {
   return reels.reduce((first, reel) => !first || compareReelDates(reel, first) > 0 ? reel : first, null);
 }
 
-const dishLinks = [
-  { field: 'swiggy_url', platform: 'Swiggy', domains: ['swiggy.com', 'swig.gy'] },
-  { field: 'zomato_url', platform: 'Zomato', domains: ['zomato.com', 'zoma.to'] },
-];
-
-function isDishLink(value, domains) {
+function getSwiggyDishSearchUrl(restaurantUrl, dishName) {
+  const name = dishName.trim();
+  if (!restaurantUrl || !name) return '';
   try {
-    const url = new URL(value);
-    return /^https?:\/\//i.test(value) && !/\s/.test(value)
-      && !url.username && !url.password
-      && domains.some(domain => url.hostname === domain || url.hostname.endsWith('.' + domain))
-      && (url.pathname !== '/' || Boolean(url.search));
+    const parsed = new URL(restaurantUrl);
+    if (!['swiggy.com', 'www.swiggy.com'].includes(parsed.hostname)) return '';
+    const restaurantId = /^\/menu\/(\d+)(?:\/|$)/.exec(parsed.pathname)?.[1]
+      ?? /-rest(\d+)(?:\/|$)/.exec(parsed.pathname)?.[1];
+    return restaurantId ? `https://www.swiggy.com/menu/${restaurantId}?query=${encodeURIComponent(name)}` : '';
   } catch {
-    return false;
+    return '';
   }
 }
 
@@ -77,6 +74,7 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
   const [menuVideoError, setMenuVideoError] = useState('');
   const [categories, setCategories] = useState([]);
   const [partnerAddons, setPartnerAddons] = useState([]);
+  const [swiggyRestaurantUrl, setSwiggyRestaurantUrl] = useState('');
   const [selectedAddonIds, setSelectedAddonIds] = useState([]);
   const [addonSearchTerm, setAddonSearchTerm] = useState('');
   const [loadingEditId, setLoadingEditId] = useState(null);
@@ -93,8 +91,8 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [formData, setFormData] = useState({
-    swiggy_url: '',
-    zomato_url: '',
+    is_on_swiggy: false,
+    is_on_zomato: false,
     name: '',
     description: '',
     price: '',
@@ -180,6 +178,12 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
     fetchMenu();
     fetchCategories();
     fetchPartnerAddons();
+    setSwiggyRestaurantUrl('');
+    supabase.from('partners').select('swiggy_restaurant_url').eq('id', user.id).maybeSingle()
+      .then(({ data, error }) => {
+        if (error) console.error('Could not fetch Swiggy restaurant link:', error);
+        else setSwiggyRestaurantUrl(data?.swiggy_restaurant_url || '');
+      });
   }, [user.id]);
 
   useEffect(() => {
@@ -242,7 +246,7 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ is_on_swiggy: false, is_on_zomato: false, name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
     setIsModalOpen(true);
   };
 
@@ -258,8 +262,8 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
       setAddonSearchTerm('');
       setFormData({
         name: item.name,
-        swiggy_url: item.swiggy_url ?? '',
-        zomato_url: item.zomato_url ?? '',
+        is_on_swiggy: item.is_on_swiggy === true,
+        is_on_zomato: item.is_on_zomato === true,
         description: item.description || '',
         price: item.price,
         category_name: item.category_name,
@@ -304,7 +308,7 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
     setQuantities([]);
     setSelectedAddonIds([]);
     setAddonSearchTerm('');
-    setFormData({ swiggy_url: '', zomato_url: '', name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
+    setFormData({ is_on_swiggy: false, is_on_zomato: false, name: '', description: '', price: '', category_name: categories[0]?.name || '', is_veg: true, is_in_stock: true });
   };
 
   const toggleAddonSelection = (addonId) => {
@@ -395,21 +399,6 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
 
     const isAddMode = !editItem;
 
-    const links = {
-      swiggy_url: formData.swiggy_url.trim() || null,
-      zomato_url: formData.zomato_url.trim() || null,
-    };
-    for (const { field, platform, domains } of dishLinks) {
-      // Allow legacy dishes to keep a missing link, but never clear a saved link.
-      if (!links[field] && !isAddMode && !editItem[field]) continue;
-      if (!links[field] || !isDishLink(links[field], domains)) {
-        const input = e.currentTarget.elements.namedItem(field);
-        input.setCustomValidity(`Paste the ${platform} share link for this dish.`);
-        input.reportValidity();
-        return;
-      }
-    }
-
     if (showDishUploads && isAddMode) {
       if (!imageFile) { setErrorMsg("Dish photo is required."); return; }
       if (videoFiles.length === 0) { setErrorMsg("At least one dish reel is required."); return; }
@@ -457,7 +446,8 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
           is_in_stock: formData.is_in_stock !== false,
-          ...links,
+          is_on_swiggy: formData.is_on_swiggy,
+          is_on_zomato: formData.is_on_zomato,
           ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
@@ -519,7 +509,8 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
           price: parseFloat(formData.price),
           is_veg: formData.is_veg,
           ...(showMenuStock ? { is_in_stock: formData.is_in_stock !== false } : {}),
-          ...links,
+          is_on_swiggy: formData.is_on_swiggy,
+          is_on_zomato: formData.is_on_zomato,
           ...(showDishUploads ? { image_url: imageUrl } : {}),
           quantities: quantities.filter(q => q.name.trim() && q.price !== '').map(q => ({ name: q.name.trim(), price: parseFloat(q.price) })),
         };
@@ -599,7 +590,7 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
 
       if (isAddMore) {
         // Keep modal open, clear name/desc/price/files, keep category & veg
-        setFormData(prev => ({ ...prev, swiggy_url: '', zomato_url: '', name: '', description: '', price: '' }));
+        setFormData(prev => ({ ...prev, name: '', description: '', price: '' }));
         setImageFile(null);
         setVideoFiles([]);
         setSuccessMsg(`Successfully added! You can add another dish in ${formData.category_name}.`);
@@ -1035,7 +1026,7 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
                   {editItem ? 'Edit Dish' : 'Add New Dish'}
                 </h2>
                 <p className="text-slate-400 text-xs">
-                  {editItem ? 'Update dish details and accompaniments.' : 'Add the dish details and both dish links.'}
+                  {editItem ? 'Update dish details and availability.' : 'Add the dish details and choose where it can be ordered.'}
                 </p>
               </div>
               <button 
@@ -1327,29 +1318,28 @@ const MenuManager = ({ user, adminRestaurantId, showDishUploads = false }) => {
                 )}
 
                 <fieldset className="min-w-0 space-y-2">
-                  <legend className="text-sm font-semibold text-slate-800">Dish links</legend>
-                  <p id="dish-link-help" className="text-xs text-slate-500">
-                    Paste the share link for this specific dish, not the restaurant homepage.
-                    {!editItem && ' Both links are required.'}
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {dishLinks.map(({ field, platform }) => (
-                      <label key={field} className="block min-w-0 text-sm font-medium text-slate-700">
-                        {platform} dish link {(!editItem || editItem[field]) && <span className="text-red-400">*</span>}
-                        <input
-                          type="url"
-                          name={field}
-                          required={!editItem || Boolean(editItem[field])}
-                          onInput={event => event.currentTarget.setCustomValidity('')}
-                          value={formData[field]}
-                          onChange={handleInputChange}
-                          aria-describedby="dish-link-help"
-                          placeholder={`Paste ${platform} dish URL`}
-                          className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-100"
-                        />
+                  <legend className="text-sm font-semibold text-slate-800">Order Online availability</legend>
+                  <p className="text-xs text-slate-500">Select the platforms where this dish is listed. Restaurant links are managed on the restaurant record.</p>
+                  <div className="flex flex-wrap gap-4">
+                    {[{ field: 'is_on_zomato', label: 'Zomato' }, { field: 'is_on_swiggy', label: 'Swiggy' }].map(({ field, label }) => (
+                      <label key={field} className="flex items-center gap-2 text-sm font-medium text-slate-700 cursor-pointer">
+                        <input type="checkbox" checked={formData[field]} onChange={event => setFormData(prev => ({ ...prev, [field]: event.target.checked }))} className="h-4 w-4 accent-orange-500" />
+                        {label}
                       </label>
                     ))}
                   </div>
+                  {adminRestaurantId && formData.is_on_swiggy && (
+                    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                      <p className="mb-1 font-medium text-slate-700">Swiggy link preview</p>
+                      {getSwiggyDishSearchUrl(swiggyRestaurantUrl, formData.name) ? (
+                        <a href={getSwiggyDishSearchUrl(swiggyRestaurantUrl, formData.name)} target="_blank" rel="noopener noreferrer" className="break-all text-orange-600 underline underline-offset-2 hover:text-orange-700">
+                          {getSwiggyDishSearchUrl(swiggyRestaurantUrl, formData.name)} <ExternalLink size={13} className="inline" />
+                        </a>
+                      ) : (
+                        <p className="text-slate-500">Enter a dish name and save a valid Swiggy restaurant link to preview its search.</p>
+                      )}
+                    </div>
+                  )}
                 </fieldset>
 
                 {/* Photo + Reel */}

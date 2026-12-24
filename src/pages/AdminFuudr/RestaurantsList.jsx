@@ -15,8 +15,16 @@ import {
   ExternalLink,
   UtensilsCrossed,
   SlidersHorizontal,
-  Building2
+  Building2,
+  Plus,
+  X,
+  Loader2
 } from 'lucide-react';
+
+const emptyRestaurant = {
+  restaurant_name: '', address: '', latitude: '', longitude: '', google_map_link: '',
+  zomato_restaurant_url: '', swiggy_restaurant_url: '',
+};
 
 export default function RestaurantsList() {
   const navigate = useNavigate();
@@ -25,6 +33,42 @@ export default function RestaurantsList() {
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all'); // 'all', 'poornima', 'regular', 'open'
   const [updatingId, setUpdatingId] = useState(null);
+  const [showAddRestaurant, setShowAddRestaurant] = useState(false);
+  const [newRestaurant, setNewRestaurant] = useState(emptyRestaurant);
+  const [creatingRestaurant, setCreatingRestaurant] = useState(false);
+  const [createError, setCreateError] = useState('');
+
+  const createRestaurant = async event => {
+    event.preventDefault();
+    const latitude = newRestaurant.latitude.trim();
+    const longitude = newRestaurant.longitude.trim();
+    if ((latitude === '') !== (longitude === '')) {
+      setCreateError('Enter both coordinates or leave both blank.');
+      return;
+    }
+    setCreatingRestaurant(true);
+    setCreateError('');
+    try {
+      const { data: id, error } = await supabase.rpc('admin_create_restaurant', {
+        p_restaurant_name: newRestaurant.restaurant_name.trim(),
+        p_address: newRestaurant.address.trim() || null,
+        p_latitude: latitude ? Number(latitude) : null,
+        p_longitude: longitude ? Number(longitude) : null,
+        p_google_map_link: newRestaurant.google_map_link.trim() || null,
+        p_zomato_restaurant_url: newRestaurant.zomato_restaurant_url.trim() || null,
+        p_swiggy_restaurant_url: newRestaurant.swiggy_restaurant_url.trim() || null,
+      });
+      if (error) throw error;
+      setShowAddRestaurant(false);
+      setNewRestaurant(emptyRestaurant);
+      await fetchRestaurants();
+      if (id) navigate(`/adminfuudr/restaurants/${id}`);
+    } catch (error) {
+      setCreateError(error.message || 'Could not add restaurant.');
+    } finally {
+      setCreatingRestaurant(false);
+    }
+  };
 
   const fetchRestaurants = async () => {
     try {
@@ -146,8 +190,12 @@ export default function RestaurantsList() {
 
   return (
     <div className="font-outfit space-y-6">
-
-
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold text-slate-900">Restaurants</h1>
+        <button type="button" onClick={() => { setCreateError(''); setShowAddRestaurant(true); }} className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700">
+          <Plus size={18} /> Add Restaurant
+        </button>
+      </div>
 
       {/* ── Stat Cards ── */}
       <div className="grid grid-cols-2 gap-4">
@@ -410,6 +458,43 @@ export default function RestaurantsList() {
           <div className="px-5 py-3 border-t border-slate-100 bg-slate-50 flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-400">Showing {filtered.length} of {restaurants.length} restaurant partners</span>
           </div>
+        </div>
+      )}
+
+      {showAddRestaurant && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-4" onMouseDown={event => { if (event.target === event.currentTarget && !creatingRestaurant) setShowAddRestaurant(false); }}>
+          <section role="dialog" aria-modal="true" aria-labelledby="add-restaurant-title" className="w-full max-w-xl rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h2 id="add-restaurant-title" className="text-lg font-semibold text-slate-900">Add Restaurant</h2>
+              <button type="button" aria-label="Close" disabled={creatingRestaurant} onClick={() => setShowAddRestaurant(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"><X size={19} /></button>
+            </div>
+            <form onSubmit={createRestaurant} className="mt-4 max-h-[75vh] space-y-3 overflow-y-auto">
+              {[
+                ['restaurant_name', 'Restaurant name', true],
+                ['address', 'Address or area', false],
+                ['google_map_link', 'Google Maps link', false],
+                ['zomato_restaurant_url', 'Zomato restaurant link', false],
+                ['swiggy_restaurant_url', 'Swiggy restaurant link', false],
+              ].map(([field, label, required]) => (
+                <label key={field} className="block text-sm font-medium text-slate-700">
+                  {label}{!required && <span className="ml-1 font-normal text-slate-400">(optional)</span>}
+                  <input type={field.includes('link') || field.includes('_url') ? 'url' : 'text'} required={required} value={newRestaurant[field]} onChange={event => setNewRestaurant(current => ({ ...current, [field]: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
+                </label>
+              ))}
+              <div className="grid grid-cols-2 gap-3">
+                {[['latitude', 'Latitude'], ['longitude', 'Longitude']].map(([field, label]) => (
+                  <label key={field} className="block text-sm font-medium text-slate-700">{label} <span className="font-normal text-slate-400">(optional)</span>
+                    <input type="number" step="any" value={newRestaurant[field]} onChange={event => setNewRestaurant(current => ({ ...current, [field]: event.target.value }))} className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-orange-500" />
+                  </label>
+                ))}
+              </div>
+              {createError && <p role="alert" className="text-sm text-rose-600">{createError}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" disabled={creatingRestaurant} onClick={() => setShowAddRestaurant(false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button>
+                <button type="submit" disabled={creatingRestaurant} className="inline-flex items-center gap-2 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{creatingRestaurant && <Loader2 size={15} className="animate-spin" />} Add Restaurant</button>
+              </div>
+            </form>
+          </section>
         </div>
       )}
 

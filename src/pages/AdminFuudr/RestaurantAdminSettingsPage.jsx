@@ -12,6 +12,10 @@ export default function RestaurantAdminSettings() {
   const [suspendSaving, setSuspendSaving] = useState(false);
   const [suspendError, setSuspendError] = useState('');
   const [confirmationAction, setConfirmationAction] = useState(null);
+  const [orderLinks, setOrderLinks] = useState({ zomato_restaurant_url: '', swiggy_restaurant_url: '' });
+  const [linksSaving, setLinksSaving] = useState(false);
+  const [linksError, setLinksError] = useState('');
+  const [linksSaved, setLinksSaved] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -38,7 +42,13 @@ export default function RestaurantAdminSettings() {
           throw new Error('Restaurant not found.');
         }
 
-        if (active) setRestaurant(merged);
+        if (active) {
+          setRestaurant(merged);
+          setOrderLinks({
+            zomato_restaurant_url: merged.zomato_restaurant_url || '',
+            swiggy_restaurant_url: merged.swiggy_restaurant_url || '',
+          });
+        }
       } catch (fetchError) {
         if (active) setError(fetchError.message || 'Unable to load this restaurant.');
       } finally {
@@ -48,6 +58,43 @@ export default function RestaurantAdminSettings() {
     fetchRestaurant();
     return () => { active = false; };
   }, [id]);
+
+  const saveOrderLinks = async (event) => {
+    event.preventDefault();
+    setLinksSaving(true);
+    setLinksError('');
+    setLinksSaved(false);
+    try {
+      const values = {};
+      for (const [field, domain] of [
+        ['zomato_restaurant_url', 'zomato.com'],
+        ['swiggy_restaurant_url', 'swiggy.com'],
+      ]) {
+        const value = orderLinks[field].trim();
+        if (value) {
+          const url = new URL(value);
+          if (url.protocol !== 'https:' || (url.hostname !== domain && url.hostname !== `www.${domain}`)) {
+            throw new Error(`Enter a valid ${domain} restaurant link.`);
+          }
+        }
+        values[field] = value || null;
+      }
+      const { data, error: updateError } = await supabase.from('partners')
+        .update(values).eq('id', id)
+        .select('id, zomato_restaurant_url, swiggy_restaurant_url').single();
+      if (updateError) throw updateError;
+      setRestaurant(current => ({ ...current, ...data }));
+      setOrderLinks({
+        zomato_restaurant_url: data.zomato_restaurant_url || '',
+        swiggy_restaurant_url: data.swiggy_restaurant_url || '',
+      });
+      setLinksSaved(true);
+    } catch (saveError) {
+      setLinksError(saveError instanceof TypeError ? 'Enter a valid HTTPS restaurant link.' : saveError.message || 'Could not save order links.');
+    } finally {
+      setLinksSaving(false);
+    }
+  };
 
   const confirmSuspensionChange = async () => {
     const nextValue = confirmationAction === 'suspend';
@@ -135,6 +182,36 @@ export default function RestaurantAdminSettings() {
           </button>
         </div>
       </div>
+
+      <form onSubmit={saveOrderLinks} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h2 className="text-base font-bold text-slate-900">Order Online links</h2>
+        <p className="mt-1 text-sm text-slate-500">Add the restaurant page links. Leave a field empty if the restaurant is unavailable on that platform.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {[
+            ['zomato_restaurant_url', 'Zomato restaurant link', 'https://www.zomato.com/...'],
+            ['swiggy_restaurant_url', 'Swiggy restaurant link', 'https://www.swiggy.com/...'],
+          ].map(([field, label, placeholder]) => (
+            <label key={field} className="block text-sm font-medium text-slate-700">
+              {label}
+              <input
+                type="url"
+                value={orderLinks[field]}
+                onChange={event => {
+                  setOrderLinks(current => ({ ...current, [field]: event.target.value }));
+                  setLinksSaved(false);
+                }}
+                placeholder={placeholder}
+                className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+              />
+            </label>
+          ))}
+        </div>
+        {linksError && <p role="alert" className="mt-3 text-sm text-rose-600">{linksError}</p>}
+        {linksSaved && <p role="status" className="mt-3 text-sm text-emerald-700">Links saved.</p>}
+        <button type="submit" disabled={linksSaving} className="mt-4 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+          {linksSaving ? 'Saving…' : 'Save links'}
+        </button>
+      </form>
 
       {/* ── Partner Settings Component (Basic Profile, Hours, Docs) ── */}
       <Settings
