@@ -1,7 +1,18 @@
 import { getMuxAdmin, requireSuperAdmin } from '../server/mux.js';
 import { restaurantTypes } from '../shared/restaurantTypes.js';
+import { isAllowedGoogleMapsUrl, isValidCoordinates } from '../shared/parseGoogleMapsLocation.js';
 
 const trimmed = value => typeof value === 'string' ? value.trim() : '';
+
+function isAllowedPlatformUrl(rawUrl, domain) {
+  if (!rawUrl) return true;
+  try {
+    const url = new URL(rawUrl);
+    return url.protocol === 'https:' && (url.hostname === domain || url.hostname === `www.${domain}`);
+  } catch {
+    return false;
+  }
+}
 
 export default {
   async fetch(request) {
@@ -18,28 +29,44 @@ export default {
       const mobile = trimmed(input?.mobile).replace(/[\s-]/g, '');
       const address = trimmed(input?.address);
       const type = input?.type;
-      const { latitude, longitude } = input || {};
+      const latitude = Number(input?.latitude);
+      const longitude = Number(input?.longitude);
       const googleMapLink = trimmed(input?.googleMapLink);
-      const hasLocation = latitude !== undefined || longitude !== undefined || googleMapLink;
-      const validLocation = Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
-        Number.isFinite(longitude) && Math.abs(longitude) <= 180 &&
-        /^https:\/\/(?:(?:www\.)?google\.com\/maps(?:[/?]|$)|maps\.google\.com\/(?:[/?]|$|maps(?:[/?]|$)))/.test(googleMapLink);
+      const zomatoUrl = trimmed(input?.zomatoUrl);
+      const swiggyUrl = trimmed(input?.swiggyUrl);
+      const validLocation =
+        isValidCoordinates(latitude, longitude) &&
+        (!googleMapLink || isAllowedGoogleMapsUrl(googleMapLink));
       const logoUrl = trimmed(input?.logoUrl);
 
-      if (!name || name.length > 120 || !/^(?:\+91)?[0-9]{10}$/.test(mobile) ||
-          !address || address.length > 500 || !restaurantTypes.some(option => option.value === type) ||
-          (hasLocation && !validLocation) ||
-          (logoUrl && !/^https:\/\/res\.cloudinary\.com\/[\w/-]+\/image\/upload\//.test(logoUrl))) {
-        return Response.json({ error: 'Check the restaurant details and try again.' }, { status: 400 });
+      if (!isAllowedPlatformUrl(zomatoUrl, 'zomato.com')) {
+        return Response.json({ error: 'Enter a valid zomato.com restaurant link.' }, { status: 400 });
       }
+      if (!isAllowedPlatformUrl(swiggyUrl, 'swiggy.com')) {
+        return Response.json({ error: 'Enter a valid swiggy.com restaurant link.' }, { status: 400 });
+      }
+
+      if (!name || name.length > 120 || (mobile && !/^(?:\+91)?[0-9]{10}$/.test(mobile)) ||
+          !address || address.length > 500 || !restaurantTypes.some(option => option.value === type) ||
+          !validLocation ||
+          (logoUrl && !/^https:\/\/res\.cloudinary\.com\/[\w/-]+\/image\/upload\//.test(logoUrl))) {
+        return Response.json({ error: 'Check the restaurant details and wait for valid coordinates.' }, { status: 400 });
+      }
+
+      const resolvedMapLink =
+        googleMapLink || `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
 
       const { data, error } = await getMuxAdmin().from('partners').insert({
         restaurant_name: name,
-        mobile_number: mobile.slice(-10),
+        mobile_number: mobile ? mobile.slice(-10) : null,
         address,
         restaurant_type: type,
         logo_url: logoUrl || null,
-        ...(hasLocation && { latitude, longitude, google_map_link: googleMapLink }),
+        latitude,
+        longitude,
+        google_map_link: resolvedMapLink,
+        zomato_restaurant_url: zomatoUrl || null,
+        swiggy_restaurant_url: swiggyUrl || null,
       }).select('id').single();
 
       if (error?.code === '23505') {
