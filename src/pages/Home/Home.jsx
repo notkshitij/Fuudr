@@ -177,14 +177,16 @@ export function Home() {
         <meta property="og:url" content="https://fuudr.com/" />
         <meta property="og:title" content="Fuudr | Discover Dishes in Jaipur" />
         <meta property="og:description" content="See dishes as they’re served at Jaipur cafés and restaurants. Watch short food videos and find your next spot." />
-        <meta property="og:image" content="https://fuudr.com/banner.png" />
+        <meta property="og:image" content="https://fuudr.com/fuudr-jaipur-share.jpg" />
+        <meta property="og:image:alt" content="Fuudr — Discover dishes in Jaipur. Watch real food reels and find your next spot." />
         
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:url" content="https://fuudr.com/" />
         <meta name="twitter:title" content="Fuudr | Discover Dishes in Jaipur" />
         <meta name="twitter:description" content="See dishes as they’re served at Jaipur cafés and restaurants. Watch short food videos and find your next spot." />
-        <meta name="twitter:image" content="https://fuudr.com/banner.png" />
+        <meta name="twitter:image" content="https://fuudr.com/fuudr-jaipur-share.jpg" />
+        <meta name="twitter:image:alt" content="Fuudr — Discover dishes in Jaipur. Watch real food reels and find your next spot." />
         <meta name="twitter:site" content="@tryfuudr" />
 
         {/* JSON-LD Schemas */}
