@@ -1,0 +1,16 @@
+@keyframes creator-drops-slide-left {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes creator-drops-slide-right {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.creator-drops-slide-left { animation: creator-drops-slide-left 220ms ease-out; }
+.creator-drops-slide-right { animation: creator-drops-slide-right 220ms ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .creator-drops-slide-left, .creator-drops-slide-right { animation: none; }
+}

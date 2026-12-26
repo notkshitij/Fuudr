@@ -79,6 +79,7 @@ export function AdminNavigation() {
     { name: 'Statistics', path: '/adminfuudr/statistics', icon: BarChart3 },
     { name: 'Restaurants', path: '/adminfuudr/restaurants', icon: Store },
     { name: 'Video approvals', path: '/adminfuudr/video-approvals', icon: Clapperboard, badge: pendingVideosCount },
+    { name: 'Creator drops', path: '/adminfuudr/creator-drops', icon: BarChart3 },
     { name: 'Catalog suggestions', path: '/adminfuudr/catalog-suggestions', icon: Store, badge: pendingSuggestionsCount },
     { name: 'Offers', path: '/adminfuudr/offers', icon: Tag },
     { name: 'Settings', path: '/adminfuudr/settings', icon: Settings },
