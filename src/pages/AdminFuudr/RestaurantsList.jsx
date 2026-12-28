@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../supabaseClient';
+import { fetchAllPartners } from './utils/fetchAllPartners';
 import AddRestaurantDialog from './AddRestaurantDialog';
 import {
   Store,
@@ -29,6 +30,7 @@ function RestaurantLogo({ url, name }) {
   return (
     <img
       src={url}
+      loading="lazy"
       alt=""
       onError={() => setFailed(true)}
       className="w-12 h-12 rounded-xl object-cover border border-slate-100 shadow-sm shrink-0 bg-white"
@@ -39,41 +41,37 @@ function RestaurantLogo({ url, name }) {
 export default function RestaurantsList() {
   const navigate = useNavigate();
   const addDialog = useRef(null);
+  const latestFetch = useRef(0);
   const [restaurants, setRestaurants] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState('');
   const [filterType, setFilterType] = useState('all'); // 'all', 'poornima', 'regular', 'open'
 
-  const fetchRestaurants = async () => {
-    try {
-      const [{ data, error }, partnersRes] = await Promise.all([
-        supabase
-          .rpc('admin_list_partners')
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('partners')
-          .select('id, is_temporarily_suspended')
-      ]);
-
-      if (error) {
-        console.error('Error fetching partners:', error);
-      } else {
-        const suspensionMap = {};
-        (partnersRes?.data || []).forEach(p => {
-          suspensionMap[p.id] = p.is_temporarily_suspended;
-        });
-
-        const merged = (data || []).map(r => ({
-          ...r,
-          is_temporarily_suspended: suspensionMap[r.id] ?? r.is_temporarily_suspended ?? false
-        }));
-        setRestaurants(merged);
-      }
-    } catch (err) {
+  const fetchRestaurants = () => {
+    const request = ++latestFetch.current;
+    Promise.all([
+      fetchAllPartners(() => supabase
+        .rpc('admin_list_partners')
+        .order('created_at', { ascending: false })),
+      fetchAllPartners(() => supabase
+        .from('partners')
+        .select('id, is_temporarily_suspended'))
+    ]).then(([partners, statuses]) => {
+      if (request !== latestFetch.current) return;
+      const suspensionMap = new Map(statuses.map(p => [p.id, p.is_temporarily_suspended]));
+      setRestaurants(partners.map(r => ({
+        ...r,
+        is_temporarily_suspended: suspensionMap.get(r.id) ?? r.is_temporarily_suspended ?? false
+      })));
+      setLoadFailed(false);
+    }).catch(err => {
+      if (request !== latestFetch.current) return;
       console.error('Fetch error:', err);
-    } finally {
-      setLoading(false);
-    }
+      setLoadFailed(true);
+    }).finally(() => {
+      if (request === latestFetch.current) setLoading(false);
+    });
   };
 
   useEffect(() => {
@@ -220,13 +218,19 @@ export default function RestaurantsList() {
       </div>
 
       {/* ── Table ── */}
+      {loadFailed && (
+        <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">
+          Couldn’t load the full restaurant list.{' '}
+          <button className="font-bold underline" onClick={fetchRestaurants}>Retry</button>
+        </div>
+      )}
       {loading ? (
         <div className="space-y-3">
           {[1, 2, 3, 4].map(i => (
             <div key={i} className="h-24 bg-white rounded-2xl border border-slate-100 animate-pulse" />
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : loadFailed && restaurants.length === 0 ? null : filtered.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-slate-200 text-center">
           <Store size={44} className="text-slate-300 mb-3" />
           <p className="font-bold text-slate-700 text-lg">No restaurant partners found</p>

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ChevronDown, Film, Upload, X } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 import { uploadVideoToMux } from '../../../utils/muxVideo';
+import { fetchAllPartners } from '../utils/fetchAllPartners';
 // Keep this limit aligned with the Fuudr mobile dish-video uploader.
 const MAX_FEED_VIDEO_BYTES = 25 * 1024 * 1024;
 
@@ -51,11 +52,12 @@ export function PublishReelDialog({ onPublished }) {
     try {
       const [profiles, partners] = await Promise.all([
         publishRequest(),
-        supabase.rpc('admin_list_partners').order('restaurant_name'),
+        fetchAllPartners(() => supabase.rpc('admin_list_partners')
+          .select('id, restaurant_name')
+          .order('restaurant_name')),
       ]);
-      if (partners.error) throw partners.error;
       setAuthors(profiles);
-      setRestaurants(partners.data || []);
+      setRestaurants(partners);
     } catch (error) {
       setError(error.message);
     } finally {
