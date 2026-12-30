@@ -48,6 +48,14 @@ const draftFrom = row => ({
 
 const escapeLike = value => value.replace(/[%_\\]/g, '\\$&');
 
+const restaurantSearchUrl = (platform, name, address) => {
+  const query = [name, address].filter(Boolean).join(' ').trim();
+  if (!query) return '';
+  if (platform === 'restaurant') return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  if (platform === 'zomato') return `https://www.google.com/search?q=${encodeURIComponent(`site:zomato.com ${query}`)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(`site:swiggy.com ${query}`)}`;
+};
+
 const inputClass =
   'mt-1 block w-full rounded-[8px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-orange-400 focus:ring-2 focus:ring-orange-100';
 
@@ -125,6 +133,14 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
     ? `${row.submitted_by.slice(0, 8)}…${row.submitted_by.slice(-4)}`
     : 'Unknown';
 
+  const restaurantLinks = partnerMode === 'existing' ? chosenPartner : null;
+  const lookupName = (isEditing ? draft.restaurant_name : row.restaurant_name || '').trim();
+  const lookupAddress = (isEditing ? draft.address : row.address || '').trim();
+  const platformLinks = [
+    ['Zomato', restaurantLinks?.zomato_restaurant_url, 'zomato'],
+    ['Swiggy', restaurantLinks?.swiggy_restaurant_url, 'swiggy'],
+  ];
+
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = event => {
@@ -155,7 +171,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
         const trimmed = (rawQuery || '').trim();
         let query = supabase
           .from('partners')
-          .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
+          .select('id,restaurant_name,address,latitude,longitude,google_map_link,zomato_restaurant_url,swiggy_restaurant_url')
           .order('restaurant_name', { ascending: true })
           .limit(20);
         if (trimmed) {
@@ -169,7 +185,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
         if (trimmed && (!data || data.length === 0)) {
           const { data: fallbackData, error: fallbackError } = await supabase
             .from('partners')
-            .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
+            .select('id,restaurant_name,address,latitude,longitude,google_map_link,zomato_restaurant_url,swiggy_restaurant_url')
             .order('created_at', { ascending: false })
             .limit(20);
           if (!fallbackError) {
@@ -232,7 +248,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       try {
         const { data, error: partnerError } = await supabase
           .from('partners')
-          .select('id,restaurant_name,address,latitude,longitude,google_map_link,swiggy_restaurant_url')
+          .select('id,restaurant_name,address,latitude,longitude,google_map_link,zomato_restaurant_url,swiggy_restaurant_url')
           .eq('id', partnerId)
           .maybeSingle();
         if (!partnerError && data) {
@@ -264,6 +280,20 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
       }
     }
   };
+
+  useEffect(() => {
+    if (!row.existing_partner_id) return undefined;
+    let active = true;
+    supabase
+      .from('partners')
+      .select('id,restaurant_name,address,zomato_restaurant_url,swiggy_restaurant_url')
+      .eq('id', row.existing_partner_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) setChosenPartner(current => current || data);
+      });
+    return () => { active = false; };
+  }, [row.existing_partner_id]);
 
   const closeEdit = () => {
     onError('');
@@ -577,6 +607,37 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
           </div>
         )}
 
+        <div className="mt-3 rounded-[10px] border border-slate-200 bg-slate-50 p-3 text-xs">
+          <p className="font-semibold text-slate-700">Check restaurant availability</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {platformLinks.map(([label, url, platform]) => (
+              <a
+                key={platform}
+                href={url || restaurantSearchUrl(platform, lookupName, lookupAddress)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 rounded-[7px] border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-orange-700 hover:border-orange-300 hover:bg-orange-50"
+              >
+                {url ? `Open ${label} restaurant` : `Search ${label}`}
+                <ExternalLink size={11} />
+              </a>
+            ))}
+            <a
+              href={restaurantSearchUrl('restaurant', lookupName, lookupAddress)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-[7px] border border-slate-200 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+            >
+              Search Restaurant <ExternalLink size={11} />
+            </a>
+          </div>
+          <p className="mt-2 text-slate-500">
+            {restaurantLinks
+              ? 'Saved platform links open the restaurant directly. Search results help check platforms without a saved link.'
+              : 'No linked restaurant details yet. Search results can help verify availability before marking the dish.'}
+          </p>
+        </div>
+
         {/* Inline Edit Panel */}
         {isEditing && (
           <div className="mt-3 space-y-4 rounded-[12px] border border-orange-200 bg-orange-50/40 p-4">
@@ -865,6 +926,7 @@ function CatalogSuggestionCard({ row, status, categories, onReload, onError }) {
               </label>
               <fieldset className="space-y-2 sm:col-span-2">
                 <legend className="text-xs font-semibold text-slate-600">Order Online availability</legend>
+                <p className="text-xs font-normal text-slate-500">Check the restaurant links or searches above, then mark platforms where this dish is available.</p>
                 <div className="flex flex-wrap gap-4">
                   {[['is_on_zomato', 'Zomato'], ['is_on_swiggy', 'Swiggy']].map(([field, label]) => (
                     <label key={field} className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-700">
