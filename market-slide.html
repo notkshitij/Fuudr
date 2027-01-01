@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fuudr — Market opportunity</title>
+  <style>
+    :root { color-scheme: light; --ink: #22251f; --muted: #6c6d63; --paper: #f7f5ed; --orange: #ed641f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #deded5; color: var(--ink); font-family: Arial, Helvetica, sans-serif; padding: 32px; }
+    .slide { width: min(1440px, 100%); min-height: 810px; margin: auto; padding: 48px 64px 32px; background: var(--paper); box-shadow: 0 16px 60px #22251f12; position: relative; }
+    header, .footer { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+    .logo { font-size: 32px; font-weight: 900; letter-spacing: -2px; }
+    .logo span { color: var(--orange); }
+    .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+    .draft { color: var(--muted); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; }
+    h1 { font-size: clamp(40px, 4.2vw, 62px); letter-spacing: -2.5px; line-height: 1.06; max-width: 980px; margin: 36px 0 18px; font-weight: 800; }
+    h1 span { color: var(--orange); }
+    .intro { font-size: 19px; line-height: 1.5; margin: 0; color: var(--muted); }
+    .intro strong { color: var(--ink); }
+    .markets { display: grid; grid-template-columns: repeat(3, 1fr); margin: 34px 0 0; gap: 18px; }
+    .market { border: 1px solid #dbdbce; padding: 24px; min-height: 274px; border-radius: 4px; background: #fffefa; display: flex; flex-direction: column; }
+    .market.focus { color: white; background: var(--ink); border-color: var(--ink); }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .acronym { font-size: 13px; letter-spacing: 1.8px; font-weight: 800; }
+    .scope { font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: 1px; }
+    .focus .scope { color: #c2c6b6; }
+    .amount { font-size: clamp(42px, 4.3vw, 62px); letter-spacing: -3px; font-weight: 800; margin-top: 22px; line-height: 1; }
+    .unit { font-size: 11px; color: var(--muted); margin: 8px 0 22px; }
+    .focus .unit { color: #c2c6b6; }
+    h2 { margin: 0 0 8px; font-size: 18px; letter-spacing: -.4px; }
+    .description { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+    .focus .description { color: #d1d3c8; }
+    .focus .amount { color: #ff9a5c; }
+    .method { display: flex; gap: 28px; align-items: center; margin-top: 22px; padding: 20px 0; border-top: 1px solid #d8d9ce; border-bottom: 1px solid #d8d9ce; }
+    .method-label { font-size: 10px; letter-spacing: 1.3px; font-weight: 700; text-transform: uppercase; white-space: nowrap; color: var(--muted); }
+    .formula { font-size: 16px; line-height: 1.45; font-weight: 600; }
+    .formula span { color: var(--orange); padding: 0 9px; }
+    .footer { margin-top: 20px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .footer p { margin: 0; max-width: 1050px; }
+    .page-number { font-weight: 700; font-size: 12px; }
+    [contenteditable] { border-radius: 2px; }
+    [contenteditable]:hover { outline: 1px dashed #ed641f80; outline-offset: 3px; }
+    [contenteditable]:focus { outline: 2px solid var(--orange); outline-offset: 3px; }
+    @media (max-width: 850px) {
+      body { padding: 16px; }
+      .slide { padding: 28px; min-height: auto; }
+      header { flex-wrap: wrap; gap: 12px; }
+      h1 { letter-spacing: -1.7px; }
+      .markets { grid-template-columns: 1fr; }
+      .market { min-height: 240px; }
+      .method { align-items: flex-start; flex-direction: column; gap: 10px; }
+    }
+    @page { size: 16in 9in; margin: 0; }
+    @media print {
+      body { padding: 0; background: var(--paper); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .slide { width: 16in; height: 9in; min-height: 0; padding: 48px 64px 32px; box-shadow: none; }
+      h1 { font-size: 62px; }
+      .amount { font-size: 62px; }
+      .markets { grid-template-columns: repeat(3, 1fr); }
+      .method { flex-direction: row; align-items: center; }
+    }
+  </style>
+</head>
+<body>
+  <main class="slide" aria-labelledby="slide-title">
+    <header>
+      <div class="logo" aria-label="Fuudr">fuudr<span>.</span></div>
+      <div class="eyebrow">The market opportunity</div>
+      <div class="draft">Working draft · figures pending</div>
+    </header>
+
+    <h1 id="slide-title">A new sales channel.<br /><span>A restaurant-funded opportunity.</span></h1>
+    <p class="intro">Restaurants pay Fuudr to help turn food discovery into orders.<br /><strong>Our opportunity grows with the restaurants we can serve.</strong></p>
+
+    <!-- Replace bracketed fields with validated figures and geography.
+         All three values must use the same annual Fuudr revenue basis.
+         Editable text changes are temporary until saved in the HTML source. -->
+    <section class="markets" aria-label="Total, serviceable and obtainable market">
+      <article class="market">
+        <div class="card-top"><span class="acronym">TAM</span><span class="scope">Total opportunity</span></div>
+        <div class="amount" contenteditable="true" aria-label="Total annual revenue opportunity">[₹ —]</div>
+        <p class="unit">potential annual Fuudr revenue</p>
+        <h2>All eligible restaurants</h2>
+        <p class="description" contenteditable="true" aria-label="Total addressable market definition">[Number] eligible restaurants across [total target geography].</p>
+      </article>
+      <article class="market">
+        <div class="card-top"><span class="acronym">SAM</span><span class="scope">Serviceable today</span></div>
+        <div class="amount" contenteditable="true" aria-label="Serviceable annual revenue opportunity">[₹ —]</div>
+        <p class="unit">potential annual Fuudr revenue</p>
+        <h2>Our target markets</h2>
+        <p class="description" contenteditable="true" aria-label="Serviceable available market definition">[Number] restaurants in [target cities] that fit our current offering.</p>
+      </article>
+      <article class="market focus">
+        <div class="card-top"><span class="acronym">SOM</span><span class="scope">Our initial ambition</span></div>
+        <div class="amount" contenteditable="true" aria-label="Obtainable annual revenue opportunity">[₹ —]</div>
+        <p class="unit">target annual Fuudr revenue at year [3–5]</p>
+        <h2>Our achievable foothold</h2>
+        <p class="description" contenteditable="true" aria-label="Serviceable obtainable market definition">[Number] paying restaurants, based on our rollout capacity and expected adoption.</p>
+      </article>
+    </section>
+
+    <div class="method">
+      <div class="method-label">Revenue sizing basis</div>
+      <div class="formula">Eligible restaurants <span>×</span> annual Fuudr revenue per restaurant</div>
+    </div>
+    <footer class="footer">
+      <p contenteditable="true" aria-label="Sources and revenue assumption">Sources: [restaurant count source, publication date]. Revenue assumption: [₹ annual revenue per restaurant and fee basis]. SOM: [rollout, acquisition and retention assumptions]. All figures pending validation.</p>
+      <span class="page-number">MARKET</span>
+    </footer>
+  </main>
+</body>
+</html>

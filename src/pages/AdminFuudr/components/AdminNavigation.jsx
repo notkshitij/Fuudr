@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ShoppingBag, Store, ChevronRight, LogOut, Menu, X, BarChart3, Settings, ArrowLeft, Printer, Trash2, CreditCard, Tag, Clapperboard } from 'lucide-react';
+import { LayoutDashboard, ShoppingBag, Store, ChevronRight, LogOut, Menu, X, BarChart3, Settings, ArrowLeft, Printer, Trash2, CreditCard, Tag, Clapperboard, Wallet } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 
 const SESSION_KEY = 'fuudr_super_admin_auth';
@@ -12,6 +12,7 @@ export function AdminNavigation() {
   const [liveCount, setLiveCount] = useState(0);
   const [pendingVideosCount, setPendingVideosCount] = useState(0);
   const [pendingSuggestionsCount, setPendingSuggestionsCount] = useState(0);
+  const [pendingWithdrawalsCount, setPendingWithdrawalsCount] = useState(0);
 
   useEffect(() => {
     const fetchActive = async () => {
@@ -62,6 +63,33 @@ export function AdminNavigation() {
     };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    let generation = 0;
+    const fetchCount = async () => {
+      const current = ++generation;
+      try {
+        const { data, error } = await supabase.rpc('admin_pending_creator_withdrawals_count');
+        if (active && current === generation && !error && Number.isSafeInteger(data)) setPendingWithdrawalsCount(data);
+      } catch {
+        // Retain the last known count until reconnecting or the next refresh.
+      }
+    };
+    const refresh = () => { void fetchCount(); };
+    refresh();
+    const channel = supabase.channel('admin_navbar_withdrawals')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'creator_reward_withdrawals' }, refresh).subscribe();
+    window.addEventListener('admin:refresh-withdrawals', refresh);
+    window.addEventListener('focus', refresh);
+    const poll = setInterval(refresh, 30000);
+    return () => {
+      active = false; clearInterval(poll);
+      window.removeEventListener('admin:refresh-withdrawals', refresh);
+      window.removeEventListener('focus', refresh);
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
@@ -79,6 +107,7 @@ export function AdminNavigation() {
     { name: 'Statistics', path: '/adminfuudr/statistics', icon: BarChart3 },
     { name: 'Restaurants', path: '/adminfuudr/restaurants', icon: Store },
     { name: 'Video approvals', path: '/adminfuudr/video-approvals', icon: Clapperboard, badge: pendingVideosCount },
+    { name: 'Creator earnings', path: '/adminfuudr/creator-earnings', icon: Wallet, badge: pendingWithdrawalsCount },
     { name: 'Creator drops', path: '/adminfuudr/creator-drops', icon: BarChart3 },
     { name: 'Catalog suggestions', path: '/adminfuudr/catalog-suggestions', icon: Store, badge: pendingSuggestionsCount },
     { name: 'Offers', path: '/adminfuudr/offers', icon: Tag },
